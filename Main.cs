@@ -70,7 +70,7 @@ public class Main : BaseUnityPlugin
     public const string ModColor = "#00ffff";
     public const bool AllowPublicRoom = true;
     public const string ForkId = "EHR";
-    public const string SupportedAUVersion = "2026.8.18";
+    public const string SupportedAUVersion = "2026.9.29";
 
     private static string StarData => Environment.GetEnvironmentVariable("STAR_DATA_PATH");    
 

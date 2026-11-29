@@ -20,6 +20,7 @@ internal static class Werewolf
     private static readonly HashSet<byte> DeadTonight = [];
     private static byte WolfTarget = byte.MaxValue;
     private static byte WitchSaveTarget = byte.MaxValue;
+    private static bool RavenSecondKillUsed;
     private static int NightNumber;
     private static Phase CurrentPhase;
     private static long PhaseEndTS;
@@ -76,6 +77,7 @@ internal static class Werewolf
         PreparedPlayers.Clear();
         DeadTonight.Clear();
         WolfTarget = WitchSaveTarget = byte.MaxValue;
+        RavenSecondKillUsed = false;
         NightNumber = 0;
         CurrentPhase = Phase.Preparing;
         PhaseEndTS = Utils.TimeStamp + PrepareTime.GetInt();
@@ -83,6 +85,8 @@ internal static class Werewolf
 
     public static void OnGameStart()
     {
+        if (!AmongUsClient.Instance.AmHost) return;
+
         AssignRoles();
         foreach ((byte id, WwRole role) in Roles)
         {
@@ -117,12 +121,17 @@ internal static class Werewolf
 
     public static bool OnCheckMurder(PlayerControl killer, PlayerControl target)
     {
+        if (!AmongUsClient.Instance.AmHost || !killer || !target || !killer.IsAlive() || !target.IsAlive()) return false;
         if (!Roles.TryGetValue(killer.PlayerId, out WwRole role)) return false;
         if (CurrentPhase == Phase.WolfAction && IsWolf(role) && target.PlayerId == WolfTarget) { killer.Kill(target); DeadTonight.Add(target.PlayerId); return false; }
         if (CurrentPhase == Phase.HunterAction && role == WwRole.DemonHunter)
         {
             if (Roles.TryGetValue(target.PlayerId, out WwRole tr) && !IsGood(tr)) { killer.Kill(target); DeadTonight.Add(target.PlayerId); }
-            else { killer.Notify(Translator.GetString("Werewolf.HunterBackfire")); killer.Kill(killer); }
+            else
+            {
+                killer.Notify(Translator.GetString("Werewolf.HunterBackfire"));
+                killer.Suicide();
+            }
             return false;
         }
         killer.Notify(Translator.GetString("Werewolf.InvalidKill"));
@@ -131,18 +140,53 @@ internal static class Werewolf
 
     public static bool HandleCommand(PlayerControl pc, string text, string[] args)
     {
-        if (!IsEnable || !Roles.TryGetValue(pc.PlayerId, out WwRole role)) return false;
-        if (text.StartsWith("/secondkill", StringComparison.OrdinalIgnoreCase) && role == WwRole.RavenWolf && args.Length > 1 && byte.TryParse(args[1], out byte sid)) { Utils.GetPlayerById(sid)?.RpcMurderPlayer(Utils.GetPlayerById(sid)); DeadTonight.Add(sid); pc.Notify(Translator.GetString("Werewolf.SecondKillUsed")); return true; }
-        if (text.StartsWith("/changeplace", StringComparison.OrdinalIgnoreCase) && role == WwRole.Magician && args.Length > 2 && byte.TryParse(args[1], out byte a) && byte.TryParse(args[2], out byte b)) { Swap(a, b); pc.Notify(Translator.GetString("Werewolf.ChangePlaceDone")); return true; }
+        if (!AmongUsClient.Instance.AmHost || !IsEnable || !pc || !pc.IsAlive() || !Roles.TryGetValue(pc.PlayerId, out WwRole role))
+            return false;
+
+        if (text.StartsWith("/secondkill", StringComparison.OrdinalIgnoreCase)
+            && role == WwRole.RavenWolf
+            && !RavenSecondKillUsed
+            && args.Length > 1
+            && byte.TryParse(args[1], out byte targetId))
+        {
+            PlayerControl target = Utils.GetPlayerById(targetId);
+            if (!target || !target.IsAlive() || target.PlayerId == pc.PlayerId) return false;
+
+            // RpcMurderPlayer is suppressed by RpcMurderPlayerPatch; use EHR's host-authoritative kill helper.
+            RavenSecondKillUsed = true;
+            pc.Kill(target);
+            DeadTonight.Add(targetId);
+            pc.Notify(Translator.GetString("Werewolf.SecondKillUsed"));
+            return true;
+        }
+
+        if (text.StartsWith("/changeplace", StringComparison.OrdinalIgnoreCase)
+            && role == WwRole.Magician
+            && args.Length > 2
+            && byte.TryParse(args[1], out byte firstId)
+            && byte.TryParse(args[2], out byte secondId)
+            && Swap(firstId, secondId))
+        {
+            pc.Notify(Translator.GetString("Werewolf.ChangePlaceDone"));
+            return true;
+        }
+
         return false;
     }
 
-    private static void Swap(byte a, byte b)
+    private static bool Swap(byte firstId, byte secondId)
     {
-        PlayerControl pa = Utils.GetPlayerById(a), pb = Utils.GetPlayerById(b);
-        if (pa == null || pb == null) return;
-        Vector2 pos = pa.Pos();
-        pa.TP(pb.Pos()); pb.TP(pos);
+        if (firstId == secondId) return false;
+
+        PlayerControl first = Utils.GetPlayerById(firstId);
+        PlayerControl second = Utils.GetPlayerById(secondId);
+        if (!first || !second || !first.IsAlive() || !second.IsAlive()) return false;
+
+        Vector2 firstPosition = first.Pos();
+        Vector2 secondPosition = second.Pos();
+        first.TP(secondPosition);
+        second.TP(firstPosition);
+        return true;
     }
 
     private static string GetRoleInfo(WwRole role) => Translator.GetString($"Werewolf.RoleInfo.{role}");
