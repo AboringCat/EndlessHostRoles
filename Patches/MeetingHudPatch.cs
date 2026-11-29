@@ -47,7 +47,7 @@ internal static class CheckForEndVotingPatch
                 if (!pva) continue;
 
                 PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
-                if (!pc) continue;
+                if (!pc || !Werewolf.ShouldCountMeetingVoter(pc.PlayerId)) continue;
                 // Dictators who are not dead have already voted.
 
                 // Take the initiative to rebel
@@ -116,6 +116,7 @@ internal static class CheckForEndVotingPatch
             {
                 if (!ps) return true;
                 byte playerId = ps.PlayerId.Value;
+                if (!Werewolf.ShouldCountMeetingVoter(playerId)) return true;
                 if (Silencer.ForSilencer.Contains(playerId) || !Main.PlayerStates.TryGetValue(playerId, out PlayerState st) || st.IsDead || ps.AmDead || ps.DidVote) return true;
                 PlayerControl targetPlayer = Utils.GetPlayerById(playerId);
                 return !targetPlayer || !targetPlayer.Data || targetPlayer.Data.Disconnected;
@@ -130,6 +131,7 @@ internal static class CheckForEndVotingPatch
                 if (!ps) continue;
 
                 byte playerId = ps.PlayerId.Value;
+                if (!Werewolf.ShouldCountMeetingVoter(playerId)) continue;
                 voteLog.Info($"{playerId,-2}{$"({Utils.GetVoteName(playerId)})".PadRightV2(40)}:{ps.VotedForId,-3}({Utils.GetVoteName(ps.VotedForId)})");
                 PlayerControl voter = Utils.GetPlayerById(playerId);
                 if (!voter || !voter.Data || voter.Data.Disconnected) continue;
@@ -1370,6 +1372,9 @@ internal static class MeetingHudOnDestroyPatch
     public static void Postfix()
     {
         Logger.Info("------------End of meeting------------", "Phase");
+
+        if (AmongUsClient.Instance.AmHost && Werewolf.IsEnable)
+            Werewolf.OnMeetingEnded();
 
         MeetingStates.FirstMeeting = false;
         ReportDeadBodyPatch.MeetingStarted = false;

@@ -136,6 +136,9 @@ public static class FixedUpdateCaller
             }
             catch (Exception e) { Utils.ThrowException(e); }
 
+            if (AmongUsClient.AmHost && Werewolf.IsEnable)
+                Werewolf.FixedUpdate();
+
             bool lobby = GameStates.IsLobby;
 
             if (lobby || Main.IntroDestroyed && GameStates.InGame && !GameStates.IsMeeting && !ExileController.Instance && !AntiBlackout.SkipTasks)

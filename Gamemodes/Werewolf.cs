@@ -11,6 +11,7 @@ internal static class Werewolf
 {
     private enum Phase { Preparing, Night, Seer, WolfMeeting, WolfAction, WitchAction, HunterAction, MagicianMeeting, Searching, DayMeeting }
     private enum WwRole { Wolf, RavenWolf, Villager, Seer, Witch, DemonHunter, Magician }
+    private enum MeetingKind { None, Wolves, Magician, Day }
 
     private const CustomGameMode GameMode = CustomGameMode.Werewolf;
     private static readonly Color ModeColor = new Color32(111, 34, 139, byte.MaxValue);
@@ -23,7 +24,13 @@ internal static class Werewolf
     private static bool RavenSecondKillUsed;
     private static int NightNumber;
     private static Phase CurrentPhase;
+    private static MeetingKind ActiveMeeting;
+    private static readonly HashSet<byte> MeetingVoters = [];
     private static long PhaseEndTS;
+
+    public static bool IsSpecialMeeting => ActiveMeeting is MeetingKind.Wolves or MeetingKind.Magician;
+
+    public static bool ShouldCountMeetingVoter(byte playerId) => !IsSpecialMeeting || MeetingVoters.Contains(playerId);
 
     private static OptionItem PrepareTime;
     private static OptionItem WolfMeetingTime;
@@ -80,6 +87,8 @@ internal static class Werewolf
         RavenSecondKillUsed = false;
         NightNumber = 0;
         CurrentPhase = Phase.Preparing;
+        ActiveMeeting = MeetingKind.None;
+        MeetingVoters.Clear();
         PhaseEndTS = Utils.TimeStamp + PrepareTime.GetInt();
     }
 
@@ -187,6 +196,154 @@ internal static class Werewolf
         first.TP(secondPosition);
         second.TP(firstPosition);
         return true;
+    }
+
+    // The host owns the phase clock and starts meetings, matching TheMindGame's
+    // PlayerControl.LocalPlayer.NoCheckStartMeeting(null, true) flow.
+    public static void FixedUpdate()
+    {
+        if (!AmongUsClient.Instance.AmHost || !IsEnable || !GameStates.InGame || GameStates.IsEnded)
+            return;
+
+        if (ActiveMeeting != MeetingKind.None)
+        {
+            if (IsSpecialMeeting && MeetingHud.Instance && ShouldEndSpecialMeeting(MeetingHud.Instance))
+                MeetingHud.Instance.CheckForEndVoting();
+
+            return;
+        }
+
+        if (GameStates.IsMeeting || ExileController.Instance || AntiBlackout.SkipTasks || Utils.TimeStamp < PhaseEndTS)
+            return;
+
+        switch (CurrentPhase)
+        {
+            case Phase.Preparing:
+            case Phase.Night:
+                StartMeeting(MeetingKind.Wolves);
+                break;
+            case Phase.WolfAction:
+                CurrentPhase = Phase.WitchAction;
+                PhaseEndTS = Utils.TimeStamp + WitchActionTime.GetInt();
+                break;
+            case Phase.WitchAction:
+                CurrentPhase = Phase.HunterAction;
+                PhaseEndTS = Utils.TimeStamp + HunterActionTime.GetInt();
+                break;
+            case Phase.HunterAction:
+                if (HasAliveRole(WwRole.Magician))
+                    StartMeeting(MeetingKind.Magician);
+                else
+                    StartSearching();
+                break;
+            case Phase.Searching:
+                StartMeeting(MeetingKind.Day);
+                break;
+        }
+    }
+
+    private static bool HasAliveRole(WwRole role)
+    {
+        return Roles.Any(x => x.Value == role && Utils.GetPlayerById(x.Key)?.IsAlive() == true);
+    }
+
+    private static void StartMeeting(MeetingKind kind)
+    {
+        if (!AmongUsClient.Instance.AmHost || GameStates.IsMeeting || MeetingHud.Instance || !PlayerControl.LocalPlayer)
+            return;
+
+        MeetingVoters.Clear();
+
+        IEnumerable<PlayerControl> voters = kind switch
+        {
+            MeetingKind.Wolves => Main.EnumerateAlivePlayerControls().Where(x => Roles.TryGetValue(x.PlayerId, out WwRole role) && IsWolf(role)),
+            MeetingKind.Magician => Main.EnumerateAlivePlayerControls().Where(x => Roles.TryGetValue(x.PlayerId, out WwRole role) && role == WwRole.Magician),
+            MeetingKind.Day => Main.EnumerateAlivePlayerControls(),
+            _ => Enumerable.Empty<PlayerControl>()
+        };
+
+        foreach (PlayerControl voter in voters)
+            MeetingVoters.Add(voter.PlayerId);
+
+        if (MeetingVoters.Count == 0)
+        {
+            if (kind == MeetingKind.Magician) StartSearching();
+            else if (kind == MeetingKind.Wolves)
+            {
+                CurrentPhase = Phase.WolfAction;
+                PhaseEndTS = Utils.TimeStamp + WolfActionTime.GetInt();
+            }
+            else
+            {
+                CurrentPhase = Phase.Night;
+                PhaseEndTS = Utils.TimeStamp + 3;
+            }
+
+            return;
+        }
+
+        ActiveMeeting = kind;
+        CurrentPhase = kind switch
+        {
+            MeetingKind.Wolves => Phase.WolfMeeting,
+            MeetingKind.Magician => Phase.MagicianMeeting,
+            _ => Phase.DayMeeting
+        };
+
+        // This is intentionally initiated by the host, as in TheMindGame.
+        PlayerControl.LocalPlayer.NoCheckStartMeeting(null, true);
+    }
+
+    private static bool ShouldEndSpecialMeeting(MeetingHud meetingHud)
+    {
+        if (!AmongUsClient.Instance.AmHost || !IsSpecialMeeting || !meetingHud)
+            return false;
+
+        foreach (byte voterId in MeetingVoters)
+        {
+            PlayerVoteArea voteArea = meetingHud.playerStates.FirstOrDefault(x => x && x.PlayerId.Value == voterId);
+            PlayerControl voter = Utils.GetPlayerById(voterId);
+
+            if (!voteArea || voteArea.AmDead || !voter || !voter.Data || voter.Data.Disconnected || !voter.IsAlive())
+                continue;
+
+            if (!voteArea.DidVote)
+                return false;
+        }
+
+        return true;
+    }
+
+    public static void OnMeetingEnded()
+    {
+        if (!AmongUsClient.Instance.AmHost || ActiveMeeting == MeetingKind.None)
+            return;
+
+        MeetingKind endedMeeting = ActiveMeeting;
+        ActiveMeeting = MeetingKind.None;
+        MeetingVoters.Clear();
+
+        switch (endedMeeting)
+        {
+            case MeetingKind.Wolves:
+                CurrentPhase = Phase.WolfAction;
+                PhaseEndTS = Utils.TimeStamp + WolfActionTime.GetInt();
+                break;
+            case MeetingKind.Magician:
+                StartSearching();
+                break;
+            case MeetingKind.Day:
+                NightNumber++;
+                CurrentPhase = Phase.Night;
+                PhaseEndTS = Utils.TimeStamp + 3;
+                break;
+        }
+    }
+
+    private static void StartSearching()
+    {
+        CurrentPhase = Phase.Searching;
+        PhaseEndTS = Utils.TimeStamp + SearchTime.GetInt() + Math.Max(0, NightNumber) * SearchTimeIncrease.GetInt();
     }
 
     private static string GetRoleInfo(WwRole role) => Translator.GetString($"Werewolf.RoleInfo.{role}");
