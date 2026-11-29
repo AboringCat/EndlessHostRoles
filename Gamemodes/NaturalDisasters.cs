@@ -246,6 +246,16 @@ public static class NaturalDisasters
             "Tornado" => "<size=170%><line-height=97%><cspace=0.16em><#0000>WW</color><mark=#dbdbdb>WWWW</mark><#0000>WW\nW</color><mark=#dbdbdb>W</mark><mark=#b0b0b0>WWWW</mark><mark=#dbdbdb>W</mark><#0000>W</color>\n<mark=#dbdbdb>W</mark><mark=#b0b0b0>WW</mark><mark=#828282>WW</mark><mark=#b0b0b0>WW</mark><mark=#dbdbdb>W</mark>\n<mark=#dbdbdb>W</mark><mark=#b0b0b0>W</mark><mark=#828282>W</mark><mark=#474747>WW</mark><mark=#828282>W</mark><mark=#b0b0b0>W</mark><mark=#dbdbdb>W</mark>\n<mark=#dbdbdb>W</mark><mark=#b0b0b0>W</mark><mark=#828282>W</mark><mark=#474747>WW</mark><mark=#828282>W</mark><mark=#b0b0b0>W</mark><mark=#dbdbdb>W</mark>\n<mark=#dbdbdb>W</mark><mark=#b0b0b0>WW</mark><mark=#828282>WW</mark><mark=#b0b0b0>WW</mark><mark=#dbdbdb>W</mark>\n<#0000>W</color><mark=#dbdbdb>W</mark><mark=#b0b0b0>WWWW</mark><mark=#dbdbdb>W</mark><#0000>W\nWW</color><mark=#dbdbdb>WWWW</mark><#0000>WW",
             "SandStorm" => "<size=170%><line-height=97%><cspace=0.16em><mark=#ffff99>WWWWWWWW\nWWWWWWWW\nWWWWWWWW\nWWWWWWWW\nWWWWWWWW\nWWWWWWWW\nWWWWWWWW\nWWWWWWWW",
             "Sinkhole" => "<size=170%><line-height=97%><cspace=0.16em><mark=#7d7d7d>WWWWWWWW</mark>\n<mark=#545454>W</mark><mark=#424242>WWWWWW</mark><mark=#7d7d7d>W</mark>\n<mark=#7d7d7d>W</mark><mark=#424242>W</mark><mark=#000000>WWWW</mark><mark=#424242>W</mark><mark=#545454>W</mark>\n<mark=#545454>W</mark><mark=#424242>W</mark><mark=#000000>WWWW</mark><mark=#424242>W</mark><mark=#7d7d7d>W</mark>\n<mark=#7d7d7d>W</mark><mark=#424242>W</mark><mark=#000000>WWWW</mark><mark=#424242>W</mark><mark=#545454>W</mark>\n<mark=#545454>W</mark><mark=#424242>W</mark><mark=#000000>WWWW</mark><mark=#424242>W</mark><mark=#7d7d7d>W</mark>\n<mark=#7d7d7d>W</mark><mark=#424242>WWWWWW</mark><mark=#545454>W</mark>\n<mark=#7d7d7d>WWWWWWWW",
+            "Blizzard" => "<size=170%><mark=#9ce8ff>❄ ❄ ❄</mark>",
+            "Heatwave" => "<size=170%><mark=#ff6b00>☀ ☀ ☀</mark>",
+            "AcidRain" => "<size=170%><mark=#7cff00>☂ ☂ ☂</mark>",
+            "Wildfire" => "<size=170%><mark=#ff3b00>🔥 🔥 🔥</mark>",
+            "FlashFlood" => "<size=170%><mark=#00aaff>≈ ≈ ≈</mark>",
+            "DustDevil" => "<size=170%><mark=#c2a477>〰 〰 〰</mark>",
+            "RadiationCloud" => "<size=170%><mark=#b6ff00>☢ ☢ ☢</mark>",
+            "Blackout" => "<size=170%><mark=#555555>■ ■ ■</mark>",
+            "GravityWell" => "<size=170%><mark=#a070ff>◎ ◎ ◎</mark>",
+            "Hailstorm" => "<size=170%><mark=#bdefff>● ● ●</mark>",
             _ => string.Empty
         };
     }
@@ -1185,6 +1195,313 @@ public static class NaturalDisasters
                 else LastPosition[pc.PlayerId] = pc.transform.position;
             }
         }
+
+    // Shared implementation for the additional configurable area disasters.
+    // Every derived type is auto-discovered by LoadAllDisasters and receives a spawn-chance UI entry.
+    public abstract class TimedAreaDisaster : Disaster
+    {
+        protected readonly float EffectRange;
+
+        protected TimedAreaDisaster(Vector2 position, NaturalDisaster naturalDisaster, OptionItem duration, OptionItem radius)
+            : base(position)
+        {
+            NetObject = naturalDisaster;
+            Duration = duration.GetInt();
+            EffectRange = radius.GetFloat();
+        }
+
+        protected bool InRange(PlayerControl player, float multiplier = 1f)
+        {
+            return FastVector2.DistanceWithinRange(player.Pos(), Position, EffectRange * multiplier);
+        }
+
+        protected static void SetupAreaOptions(ref OptionItem duration, ref OptionItem radius, int id, string key, int defaultDuration, float defaultRadius)
+        {
+            Color color = Utils.GetRoleColor(CustomRoles.NDPlayer);
+            duration = new IntegerOptionItem(id, $"{key}.Duration", new(1, 180, 1), defaultDuration, TabGroup.GameSettings)
+                .SetGameMode(CustomGameMode.NaturalDisasters)
+                .SetColor(color)
+                .SetValueFormat(OptionFormat.Seconds);
+
+            radius = new FloatOptionItem(id + 1, $"{key}.Radius", new(0.5f, 8f, 0.25f), defaultRadius, TabGroup.GameSettings)
+                .SetGameMode(CustomGameMode.NaturalDisasters)
+                .SetColor(color);
+        }
+    }
+
+    public sealed class Blizzard : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private static OptionItem SlowSpeed;
+        private readonly HashSet<byte> AffectedPlayers = [];
+
+        public Blizzard(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption()
+        {
+            SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_000, "ND_Blizzard", 30, 2.5f);
+            SlowSpeed = new FloatOptionItem(69_217_002, "ND_Blizzard.SlowSpeed", new(0.05f, 1f, 0.05f), 0.35f, TabGroup.GameSettings)
+                .SetGameMode(CustomGameMode.NaturalDisasters).SetColor(Utils.GetRoleColor(CustomRoles.NDPlayer))
+                .SetValueFormat(OptionFormat.Multiplier);
+        }
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+            {
+                bool inside = InRange(player);
+                if (inside && AffectedPlayers.Add(player.PlayerId) || !inside && AffectedPlayers.Remove(player.PlayerId))
+                {
+                    Main.AllPlayerSpeed[player.PlayerId] = inside ? SlowSpeed.GetFloat() : Options.PlayerSpeed.GetFloat();
+                    player.MarkDirtySettings();
+                }
+            }
+            return false;
+        }
+
+        public override bool RemoveIfExpired()
+        {
+            if (!base.RemoveIfExpired()) return false;
+            foreach (byte id in AffectedPlayers)
+            {
+                PlayerControl player = Utils.GetPlayerById(id);
+                if (!player) continue;
+                Main.AllPlayerSpeed[id] = Options.PlayerSpeed.GetFloat();
+                player.MarkDirtySettings();
+            }
+            AffectedPlayers.Clear();
+            return true;
+        }
+    }
+
+    public sealed class Heatwave : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private long LastPulse = Utils.TimeStamp;
+
+        public Heatwave(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption() => SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_010, "ND_Heatwave", 25, 2.5f);
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            if (Utils.TimeStamp - LastPulse < 3) return false;
+            LastPulse = Utils.TimeStamp;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+                if (InRange(player)) player.DieToDisaster(PlayerState.DeathReason.Lava);
+            return false;
+        }
+    }
+
+    public sealed class AcidRain : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private long LastPulse = Utils.TimeStamp;
+
+        public AcidRain(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption() => SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_020, "ND_AcidRain", 35, 3f);
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            if (Utils.TimeStamp - LastPulse < 4) return false;
+            LastPulse = Utils.TimeStamp;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+                if (!player.Pos().GetPlainShipRoom() && InRange(player))
+                    player.DieToDisaster(PlayerState.DeathReason.Lightning);
+            return false;
+        }
+    }
+
+    public sealed class Wildfire : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private float CurrentRadius = 0.5f;
+
+        public Wildfire(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption() => SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_030, "ND_Wildfire", 30, 3f);
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            CurrentRadius = Mathf.Min(EffectRange, CurrentRadius + Time.deltaTime * 0.35f);
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+                if (FastVector2.DistanceWithinRange(player.Pos(), Position, CurrentRadius))
+                    player.DieToDisaster(PlayerState.DeathReason.Meteor);
+            return false;
+        }
+    }
+
+    public sealed class FlashFlood : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private long LastPulse = Utils.TimeStamp;
+
+        public FlashFlood(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption() => SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_040, "ND_FlashFlood", 25, 3.5f);
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            if (Utils.TimeStamp - LastPulse < 3) return false;
+            LastPulse = Utils.TimeStamp;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+                if (InRange(player)) player.DieToDisaster(PlayerState.DeathReason.Drowned);
+            return false;
+        }
+    }
+
+    public sealed class DustDevil : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private static OptionItem PullSpeed;
+
+        public DustDevil(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption()
+        {
+            SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_050, "ND_DustDevil", 20, 2.5f);
+            PullSpeed = new FloatOptionItem(69_217_052, "ND_DustDevil.PullSpeed", new(0.1f, 4f, 0.1f), 1.2f, TabGroup.GameSettings)
+                .SetGameMode(CustomGameMode.NaturalDisasters).SetColor(Utils.GetRoleColor(CustomRoles.NDPlayer))
+                .SetValueFormat(OptionFormat.Multiplier);
+        }
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+            {
+                Vector2 difference = Position - player.Pos();
+                float distance = difference.magnitude;
+                if (distance > EffectRange) continue;
+                if (distance < 0.3f) player.DieToDisaster(PlayerState.DeathReason.Tornado);
+                else player.TP(player.Pos() + difference.normalized * PullSpeed.GetFloat() * Time.fixedDeltaTime, true);
+            }
+            return false;
+        }
+    }
+
+    public sealed class RadiationCloud : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private long LastPulse = Utils.TimeStamp;
+
+        public RadiationCloud(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption() => SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_060, "ND_RadiationCloud", 35, 2.5f);
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            if (Utils.TimeStamp - LastPulse < 5) return false;
+            LastPulse = Utils.TimeStamp;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+                if (InRange(player)) player.DieToDisaster(PlayerState.DeathReason.Lightning);
+            return false;
+        }
+    }
+
+    public sealed class Blackout : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private static OptionItem Vision;
+        private readonly HashSet<byte> AffectedPlayers = [];
+
+        public Blackout(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption()
+        {
+            SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_070, "ND_Blackout", 30, 3f);
+            Vision = new FloatOptionItem(69_217_072, "ND_Blackout.Vision", new(0f, 1f, 0.05f), 0.1f, TabGroup.GameSettings)
+                .SetGameMode(CustomGameMode.NaturalDisasters).SetColor(Utils.GetRoleColor(CustomRoles.NDPlayer))
+                .SetValueFormat(OptionFormat.Multiplier);
+        }
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+            {
+                bool inside = InRange(player);
+                if (inside && AffectedPlayers.Add(player.PlayerId) || !inside && AffectedPlayers.Remove(player.PlayerId))
+                    player.MarkDirtySettings();
+            }
+            return false;
+        }
+
+        public override void ApplyOwnGameOptions(IGameOptions opt, byte id)
+        {
+            if (!AffectedPlayers.Contains(id)) return;
+            opt.SetVision(false);
+            opt.SetFloat(FloatOptionNames.CrewLightMod, Vision.GetFloat());
+            opt.SetFloat(FloatOptionNames.ImpostorLightMod, Vision.GetFloat());
+        }
+
+        public override bool RemoveIfExpired()
+        {
+            if (!base.RemoveIfExpired()) return false;
+            foreach (byte id in AffectedPlayers)
+                Utils.GetPlayerById(id)?.MarkDirtySettings();
+            AffectedPlayers.Clear();
+            return true;
+        }
+    }
+
+    public sealed class GravityWell : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private static OptionItem PullSpeed;
+
+        public GravityWell(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption()
+        {
+            SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_080, "ND_GravityWell", 25, 2.5f);
+            PullSpeed = new FloatOptionItem(69_217_082, "ND_GravityWell.PullSpeed", new(0.1f, 5f, 0.1f), 1.5f, TabGroup.GameSettings)
+                .SetGameMode(CustomGameMode.NaturalDisasters).SetColor(Utils.GetRoleColor(CustomRoles.NDPlayer))
+                .SetValueFormat(OptionFormat.Multiplier);
+        }
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
+            {
+                Vector2 position = player.Pos();
+                Vector2 difference = Position - position;
+                float distance = difference.magnitude;
+                if (distance > EffectRange) continue;
+                if (distance < 0.25f) player.DieToDisaster(PlayerState.DeathReason.Tornado);
+                else player.TP(position + difference.normalized * PullSpeed.GetFloat() * Time.fixedDeltaTime, true);
+            }
+            return false;
+        }
+    }
+
+    public sealed class Hailstorm : TimedAreaDisaster
+    {
+        private static OptionItem DurationOpt, RadiusOpt;
+        private long LastPulse = Utils.TimeStamp;
+
+        public Hailstorm(Vector2 position, NaturalDisaster naturalDisaster) : base(position, naturalDisaster, DurationOpt, RadiusOpt) { }
+
+        public static void SetupOwnCustomOption() => SetupAreaOptions(ref DurationOpt, ref RadiusOpt, 69_217_090, "ND_Hailstorm", 25, 3f);
+
+        public override bool Update()
+        {
+            if (RemoveIfExpired()) return true;
+            if (Utils.TimeStamp - LastPulse < 2) return false;
+            LastPulse = Utils.TimeStamp;
+            List<PlayerControl> targets = Main.EnumerateAlivePlayerControls().Where(player => InRange(player)).ToList();
+            if (targets.Count > 0) targets.RandomElement().DieToDisaster(PlayerState.DeathReason.Meteor);
+            return false;
+        }
+    }
     }
 }
 
