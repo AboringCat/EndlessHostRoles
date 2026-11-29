@@ -120,7 +120,7 @@ public class Wasp : RoleBase
         {
             LateTask.New(() =>
             {
-                string stung = string.Join(", ", MeetingKills.Select(x => x.ColoredPlayerName()));
+                string stung = MeetingKills.Join(", ", x => x.ColoredPlayerName());
                 string role = CustomRoles.Wasp.ToColoredString();
                 string text = string.Format(Translator.GetString("WaspStungPlayersMessage"), stung, role);
                 Utils.SendMessage(text, title: Translator.GetString("MessageTitle.Attention"), importance: MessageImportance.High);
@@ -151,12 +151,10 @@ public class Wasp : RoleBase
                 else
                 {
                     target.ResetKillCooldown();
-                    target.SyncSettings();
                     target.SetKillCooldown(StingCooldown.GetInt());
                 }
             }, onTick: () => Utils.NotifyRoles(SpecifySeer: target, SpecifyTarget: target), cancelOnMeeting: false, onCanceled: () => SwarmModeEnd = null);
             Utils.SendRPC(CustomRPC.SyncRoleData, WaspPC.PlayerId);
-            target.SyncSettings();
             target.SetKillCooldown(0.01f);
         }
         else
@@ -164,12 +162,12 @@ public class Wasp : RoleBase
             PestControlEnd = new CountdownTimer(PestControlDuration.GetInt(), () =>
             {
                 PestControlEnd = null;
-                Main.AllPlayerSpeed[target.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                Main.AllPlayerSpeed[target.PlayerId] = Options.PlayerSpeed.GetFloat();
                 target.MarkDirtySettings();
             }, onCanceled: () =>
             {
                 PestControlEnd = null;
-                Main.AllPlayerSpeed[target.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                Main.AllPlayerSpeed[target.PlayerId] = Options.PlayerSpeed.GetFloat();
             });
             Main.AllPlayerSpeed[target.PlayerId] = PestControlSpeed.GetFloat();
             target.MarkDirtySettings();
@@ -231,7 +229,7 @@ public class Wasp : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != WaspPC.PlayerId || seer.PlayerId != target.PlayerId || (seer.IsModdedClient() && !hud) || meeting || SwarmModeEnd == null) return string.Empty;
+        if (seer.PlayerId != WaspPC.PlayerId || seer.PlayerId != target.PlayerId || seer.IsModdedClient() && !hud || meeting || SwarmModeEnd == null) return string.Empty;
         return string.Format(Translator.GetString("Wasp.SwarmModeSuffix"), (int)Math.Ceiling(SwarmModeEnd.Remaining.TotalSeconds));
     }
 }

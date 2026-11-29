@@ -86,7 +86,7 @@ internal class AntiAdminer : RoleBase
 
     public override bool OnVanish(PlayerControl pc)
     {
-        if (IsTelecommunication || ExtraAbilityTimer != null || (CanOnlyUseWhileAnyWatch.GetBool() && !IsAdminWatch && !IsVitalWatch && !IsDoorLogWatch && !IsCameraWatch)) return false;
+        if (IsTelecommunication || ExtraAbilityTimer != null || CanOnlyUseWhileAnyWatch.GetBool() && !IsAdminWatch && !IsVitalWatch && !IsDoorLogWatch && !IsCameraWatch) return false;
 
         ExtraAbilityTimer = new CountdownTimer(Delay.GetInt(), () =>
         {
@@ -155,7 +155,7 @@ internal class AntiAdminer : RoleBase
 
         foreach (PlayerControl pc in Main.CachedAlivePlayerControls())
         {
-            if (pc.inVent || (pc.IsImpostor() && !IsTelecommunication)) continue;
+            if (pc.inVent || pc.IsImpostor() && !IsTelecommunication) continue;
 
             try
             {
@@ -299,6 +299,34 @@ internal class AntiAdminer : RoleBase
 
                         break;
                     }
+                    case 7:
+                    {
+                        foreach (var (key, position) in DisableDevice.DevicePos)
+                        {
+                            if (!key.StartsWith("LI")) continue;
+
+                            if (FastVector2.DistanceWithinRange(playerPos, position, usableDistance))
+                            {
+                                if (key.StartsWith("LIVital"))
+                                {
+                                    vital = true;
+                                    AddDeviceUse(playerId, Device.Vitals);
+                                }
+                                else if (key.StartsWith("LIAdmin"))
+                                {
+                                    admin = true;
+                                    AddDeviceUse(playerId, Device.Admin);
+                                }
+                                else if (key.StartsWith("LICamera") || key.StartsWith("LIBinocular"))
+                                {
+                                    camera = true;
+                                    AddDeviceUse(playerId, Device.Camera);
+                                }
+                            }
+                        }
+                        
+                        break;
+                    }
                 }
             }
             catch (Exception ex) { Logger.Error(ex.ToString(), "AntiAdminer"); }
@@ -373,7 +401,7 @@ internal class AntiAdminer : RoleBase
         if (pc.GetAbilityUseLimit() >= 1)
         {
             pc.RpcRemoveAbilityUse();
-            DoorsReset.OpenAllDoors();
+            DoorsReset.SetDoors(DoorsReset.ResetMode.AllOpen);
         }
         else
             pc.Notify(Translator.GetString("OutOfAbilityUsesDoMoreTasks"));

@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System;
 using Hazel;
 using UnityEngine;
 
@@ -44,24 +43,18 @@ internal class Markseeker : RoleBase
     {
         MarkedId = reader.ReadByte();
     }
-
-/*
-    public override bool OnVote(PlayerControl player, PlayerControl target)
+    
+    public override bool OnJudge(PlayerControl player, PlayerControl target)
     {
-        if (Starspawn.IsDayBreak) return false;
-        if (player == null || target == null || player.PlayerId == target.PlayerId || MarkedId != byte.MaxValue || Main.DontCancelVoteList.Contains(player.PlayerId)) return false;
-
-        MarkedId = target.PlayerId;
-
-        Main.DontCancelVoteList.Add(player.PlayerId);
+        if (Starspawn.IsDayBreak || !player || !target) return false;
+        var command = $"/mark {target.PlayerId}";
+        ChatCommands.MarkCommand(player, command, command.Split(' '));
         return true;
     }
-*/
 
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        var command = $"/mark {target.PlayerId}";
-        ChatCommands.MarkCommand(shapeshifter, command, command.Split(' '));
+        OnJudge(shapeshifter, target);
     }
 
     public static void OnDeath(PlayerControl player)
@@ -89,7 +82,7 @@ internal class Markseeker : RoleBase
     {
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
             if (!pc || !pc.IsAlive()) continue;
 
             GameObject template = pva.Buttons.transform.Find("CancelButton").gameObject;
@@ -100,7 +93,7 @@ internal class Markseeker : RoleBase
             renderer.sprite = Utils.LoadSprite("EHR.Resources.Images.Skills.prophecies.png", 160f);
             var button = targetBox.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
-            button.OnClick.AddListener((Action)(() => MarkseekerOnClick(pva.TargetPlayerId)));
+            button.OnClick.AddListener(() => MarkseekerOnClick(pva.PlayerId));
         }
     }
 

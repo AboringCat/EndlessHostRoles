@@ -117,7 +117,7 @@ public class Evolver : RoleBase
     {
         if (!EvolverPC.IsAlive()) return;
 
-        Upgrades = Enum.GetValues<Upgrade>().Except(GetBannedUpgradeList()).TakeRandom(3);
+        Upgrades = EnumHelper.GetValues<Upgrade>().Except(GetBannedUpgradeList()).TakeRandom(3);
         SelectedUpgradeIndex = 0;
         ChooseTimer = 15;
 
@@ -195,7 +195,6 @@ public class Evolver : RoleBase
         if (GameStates.IsInTask)
         {
             EvolverPC.ResetKillCooldown();
-            EvolverPC.SyncSettings();
             if (Main.KillTimers[EvolverPC.PlayerId] > Stats.KillCooldown) EvolverPC.SetKillCooldown();
 
             if (PlayerControl.LocalPlayer.PlayerId == EvolverPC.PlayerId) HudManager.Instance.SetHudActive(EvolverPC, EvolverPC.Data.Role, true);
@@ -262,9 +261,9 @@ public class Evolver : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != target.PlayerId || seer.PlayerId != EvolverPC.PlayerId || (seer.IsModdedClient() && !hud) || meeting || ChooseTimer == 0 || Upgrades.Count == 0 || SelectedUpgradeIndex == -1) return string.Empty;
+        if (seer.PlayerId != target.PlayerId || seer.PlayerId != EvolverPC.PlayerId || seer.IsModdedClient() && !hud || meeting || ChooseTimer == 0 || Upgrades.Count == 0 || SelectedUpgradeIndex == -1) return string.Empty;
 
-        return string.Format(Translator.GetString("EvolverSuffix"), ChooseTimer, Translator.GetString($"EvolverUpgrade.{Upgrades[SelectedUpgradeIndex]}"), string.Join(", ", Upgrades.ConvertAll(x => Translator.GetString($"EvolverUpgrade.{x}"))));
+        return string.Format(Translator.GetString("EvolverSuffix"), ChooseTimer, Translator.GetString($"EvolverUpgrade.{Upgrades[SelectedUpgradeIndex]}"), Upgrades.Join(", ", x => Translator.GetString($"EvolverUpgrade.{x}")));
     }
 
     public override void GetProgressText(byte playerId, bool comms, StringBuilder resultText)

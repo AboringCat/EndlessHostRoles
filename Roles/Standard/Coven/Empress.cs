@@ -109,9 +109,16 @@ public class Empress : CovenBase
         return true;
     }
 
+    public override bool OnJudge(PlayerControl voter, PlayerControl target)
+    {
+        if (Starspawn.IsDayBreak) return false;
+        Empower(voter);
+        return true;
+    }
+
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        Empower(shapeshifter);
+        OnJudge(shapeshifter, target);
     }
 
     private void Empower(PlayerControl voter)
@@ -130,7 +137,7 @@ public class Empress : CovenBase
     {
         Killed = [];
         
-        Encouraged?.Do(x => Main.AllPlayerSpeed[x] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod));
+        Encouraged?.Do(x => Main.AllPlayerSpeed[x] = Options.PlayerSpeed.GetFloat());
         Encouraged = null;
         
         if (Weakened)
@@ -172,7 +179,7 @@ public class Empress : CovenBase
                         LateTask.New(() =>
                         {
                             if (!FrostGazed.Remove(target.PlayerId)) return;
-                            Main.AllPlayerSpeed[target.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                            Main.AllPlayerSpeed[target.PlayerId] = Options.PlayerSpeed.GetFloat();
                             if (GameStates.IsEnded || ReportDeadBodyPatch.MeetingStarted || GameStates.IsMeeting) return;
                             target.MarkDirtySettings();
                             target.Suicide(realKiller: killer);

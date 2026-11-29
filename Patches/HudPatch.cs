@@ -12,6 +12,7 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using static EHR.Translator;
+using Priority = HarmonyLib.Priority;
 
 namespace EHR.Patches;
 
@@ -393,7 +394,7 @@ internal static class HudManagerPatch
 
                     LowerInfoText.enabled = !string.IsNullOrWhiteSpace(LowerInfoText.text);
 
-                    if ((!AmongUsClient.Instance.IsGameStarted && AmongUsClient.Instance.NetworkMode != NetworkModes.FreePlay) || GameStates.IsMeeting)
+                    if (!AmongUsClient.Instance.IsGameStarted && AmongUsClient.Instance.NetworkMode != NetworkModes.FreePlay || GameStates.IsMeeting)
                         LowerInfoText.enabled = false;
 
                     bool allowedRole = role is CustomRoles.Necromancer or CustomRoles.Deathknight or CustomRoles.Renegade or CustomRoles.Sidekick;
@@ -412,10 +413,10 @@ internal static class HudManagerPatch
                     if (Options.CurrentGameMode != CustomGameMode.Standard)
                         __instance.ReportButton.Hide();
 
-                    __instance.ImpostorVentButton?.ToggleVisible((player.CanUseImpostorVentButton() || (player.inVent && player.GetRoleTypes() != RoleTypes.Engineer)) && GameStates.IsInTask);
+                    __instance.ImpostorVentButton?.ToggleVisible((player.CanUseImpostorVentButton() || player.inVent && player.GetRoleTypes() != RoleTypes.Engineer) && GameStates.IsInTask);
                     player.Data.Role.CanVent = player.CanUseVent();
 
-                    if ((usesPetInsteadOfKill && player.Is(CustomRoles.Nimble) && player.GetRoleTypes() == RoleTypes.Engineer) || player.Is(CustomRoles.GM))
+                    if (usesPetInsteadOfKill && player.Is(CustomRoles.Nimble) && player.GetRoleTypes() == RoleTypes.Engineer || player.Is(CustomRoles.GM))
                         __instance.AbilityButton?.SetEnabled();
 
                     __instance.SabotageButton?.ToggleVisible(player.GetEstimatedRoleTypes() is RoleTypes.ImpostorGhost or RoleTypes.Impostor or RoleTypes.Phantom or RoleTypes.Shapeshifter or RoleTypes.Viper);
@@ -427,17 +428,17 @@ internal static class HudManagerPatch
                         ActionButton button;
                         Type type = state.Role.GetType();
 
-                        if (type.GetMethod("OnVote").DeclaringType == type || role is CustomRoles.Adrenaline or CustomRoles.Battery or CustomRoles.Dad or CustomRoles.Grappler or CustomRoles.Inquirer or CustomRoles.Judge or CustomRoles.Mechanic or CustomRoles.Medium or CustomRoles.Swapper or CustomRoles.Inspector or CustomRoles.Spy or CustomRoles.Councillor or CustomRoles.CursedWolf or CustomRoles.Forger or CustomRoles.Generator or CustomRoles.Ventriloquist or CustomRoles.Bargainer or CustomRoles.Technician or CustomRoles.Virus)
+                        if (type.GetMethod("OnVote").DeclaringType == type || role is CustomRoles.Adrenaline or CustomRoles.Battery or CustomRoles.Dad or CustomRoles.Grappler or CustomRoles.Inquirer or CustomRoles.Prosecutor or CustomRoles.Mechanic or CustomRoles.Medium or CustomRoles.Swapper or CustomRoles.Inspector or CustomRoles.Spy or CustomRoles.Councillor or CustomRoles.CursedWolf or CustomRoles.Forger or CustomRoles.Generator or CustomRoles.Ventriloquist or CustomRoles.Bargainer or CustomRoles.Technician or CustomRoles.Virus)
                             button = null;
                         else if (role is CustomRoles.Coroner or CustomRoles.Occultist or CustomRoles.Vulture)
                             button = __instance.ReportButton;
-                        else if (role is CustomRoles.Venter or CustomRoles.Patroller || (role == CustomRoles.Nonplus && !Options.UsePets.GetBool()))
+                        else if (role is CustomRoles.Venter or CustomRoles.Patroller || role == CustomRoles.Nonplus && !Options.UsePets.GetBool())
                             button = __instance.ImpostorVentButton;
-                        else if ((role.IsCrewmate() && role.IsDesyncRole() && !usesPetInsteadOfKill) || role is CustomRoles.Dreamweaver or CustomRoles.Enchanter or CustomRoles.VoodooMaster or CustomRoles.Blackmailer or CustomRoles.Cantankerous or CustomRoles.Consort or CustomRoles.Consigliere or CustomRoles.Framer or CustomRoles.Gangster or CustomRoles.Kamikaze or CustomRoles.Auditor or CustomRoles.Backstabber or CustomRoles.Cherokious or CustomRoles.Cultist or CustomRoles.Curser or CustomRoles.Gaslighter or CustomRoles.Investor or CustomRoles.Jackal or CustomRoles.Infection or CustomRoles.Pursuer or CustomRoles.Spiritcaller or CustomRoles.Starspawn)
+                        else if (role.IsCrewmate() && role.IsDesyncRole() && !usesPetInsteadOfKill || role is CustomRoles.Dreamweaver or CustomRoles.Enchanter or CustomRoles.VoodooMaster or CustomRoles.Blackmailer or CustomRoles.Cantankerous or CustomRoles.Consort or CustomRoles.Consigliere or CustomRoles.Framer or CustomRoles.Gangster or CustomRoles.Kamikaze or CustomRoles.Auditor or CustomRoles.Backstabber or CustomRoles.Cherokious or CustomRoles.Cultist or CustomRoles.Curser or CustomRoles.Gaslighter or CustomRoles.Investor or CustomRoles.Jackal or CustomRoles.Infection or CustomRoles.Pursuer or CustomRoles.Spiritcaller or CustomRoles.Starspawn)
                             button = __instance.KillButton;
-                        else if ((Options.UsePhantomBasis.GetBool() && (!role.IsNK() || Options.UsePhantomBasisForNKs.GetBool()) && role.SimpleAbilityTrigger()) || (player.GetRoleTypes() is RoleTypes.Engineer or RoleTypes.Shapeshifter or RoleTypes.Phantom && !player.Is(CustomRoles.Nimble) && player.GetCustomRole() is not (CustomRoles.Mechanic or CustomRoles.Telecommunication)))
+                        else if (Options.UsePhantomBasis.GetBool() && (!role.IsNK() || Options.UsePhantomBasisForNKs.GetBool()) && role.SimpleAbilityTrigger() || player.GetRoleTypes() is RoleTypes.Engineer or RoleTypes.Shapeshifter or RoleTypes.Phantom && !player.Is(CustomRoles.Nimble) && player.GetCustomRole() is not (CustomRoles.Mechanic or CustomRoles.Telecommunication))
                             button = __instance.AbilityButton;
-                        else if ((Options.UsePets.GetBool() && role.PetActivatedAbility()) || usesPetInsteadOfKill)
+                        else if (Options.UsePets.GetBool() && role.PetActivatedAbility() || usesPetInsteadOfKill)
                             button = __instance.PetButton;
                         else
                             button = null;
@@ -815,7 +816,7 @@ internal static class HudManagerStartPatch
 
     private static void ResizeUI(float scaleFactor)
     {
-        foreach (AspectPosition aspect in HudManager.Instance.transform.FindChild("Buttons").GetComponentsInChildren<AspectPosition>(true))
+        foreach (AspectPosition aspect in HudManager.Instance.transform.Find("Buttons").GetComponentsInChildren<AspectPosition>(true))
         {
             if (!aspect.gameObject) continue;
             if (aspect.gameObject.transform.parent.name == "TopRight") continue;
@@ -835,7 +836,7 @@ internal static class HudManagerStartPatch
             button.gameObject.SetActive(!button.isActiveAndEnabled);
         }
 
-        foreach (GridArrange arrange in HudManager.Instance.transform.FindChild("Buttons").GetComponentsInChildren<GridArrange>(true))
+        foreach (GridArrange arrange in HudManager.Instance.transform.Find("Buttons").GetComponentsInChildren<GridArrange>(true))
         {
             if (!arrange.gameObject || !arrange.transform) continue;
 
@@ -905,11 +906,11 @@ internal static class SabotageMapPatch
 
         int remaining = Math.Clamp(total - (int)Math.Ceiling((1f - perc) * total) + 1, 0, total);
 
-        int countRooms = __instance.rooms.Count;
+        int countRooms = __instance.rooms.Length;
         for (int roomId = 0; roomId < countRooms; roomId++)
         {
             MapRoom mr = __instance.rooms[roomId];
-            if (!mr.special || !mr.special.transform) continue;
+            if (!mr || !mr.special || !mr.special.transform) continue;
 
             SystemTypes room = mr.room;
 
@@ -941,20 +942,30 @@ internal static class MapRoomDoorsStartPatch
     public static void Postfix()
     {
         ShipStatus shipStatusInstance = ShipStatus.Instance;
-        if (!shipStatusInstance || SubmergedCompatibility.IsSubmerged()) return;
-        if (!shipStatusInstance.Systems.TryGetValue(SystemTypes.Doors, out ISystemType ISystem)) return;
+        if (!shipStatusInstance || !shipStatusInstance.Systems.TryGetValue(SystemTypes.Doors, out ISystemType ISystem)) return;
 
-        MapRoomDoorsUpdatePatch.DoorsSystemType = ISystem.TryCast<DoorsSystemType>();
-        MapRoomDoorsUpdatePatch.AutoDoorsSystemType = ISystem.TryCast<AutoDoorsSystemType>();
+#if IL2CPP
+        MapRoomDoorsUpdatePatch.DoorsSystemType = ISystem.CastFast<DoorsSystemType>();
+        MapRoomDoorsUpdatePatch.AutoDoorsSystemType = ISystem.CastFast<AutoDoorsSystemType>();
+#else
+        MapRoomDoorsUpdatePatch.DoorsSystemType = ISystem as DoorsSystemType;
+        MapRoomDoorsUpdatePatch.AutoDoorsSystemType = ISystem as AutoDoorsSystemType;
+#endif
 
         MapRoomDoorsUpdatePatch.AutoOpenDoors.Clear();
         foreach (OpenableDoor door in shipStatusInstance.AllDoors)
         {
-            MapRoomDoorsUpdatePatch.AutoOpenDoors[door.Room] = door.TryCast<AutoOpenDoor>();
+#if IL2CPP
+            MapRoomDoorsUpdatePatch.AutoOpenDoors[door.Room] = door.CastFast<AutoOpenDoor>();
+#else
+            MapRoomDoorsUpdatePatch.AutoOpenDoors[door.Room] = door as AutoOpenDoor;
+#endif
         }
     }
 }
+#if !IL2CPP
 [HarmonyPatch(typeof(MapRoom), nameof(MapRoom.DoorsUpdate))]
+#endif
 internal static class MapRoomDoorsUpdatePatch
 {
     public static Dictionary<SystemTypes, TextMeshPro> DoorTimerTexts = [];
@@ -968,7 +979,8 @@ internal static class MapRoomDoorsUpdatePatch
         SpriteRenderer doorSprite = __instance.door;
         ShipStatus shipStatusInstance = ShipStatus.Instance;
 
-        if (!doorSprite || !shipStatusInstance || SubmergedCompatibility.IsSubmerged()) return false;
+        if (!doorSprite || !shipStatusInstance) return false;
+        if (SubmergedCompatibility.IsSubmerged() || Main.LIMap) return true;
 
         SystemTypes room = __instance.room;
         float total;
@@ -997,16 +1009,11 @@ internal static class MapRoomDoorsUpdatePatch
                 goto Skip;
             }
 
-            foreach (OpenableDoor door in shipStatusInstance.AllDoors)
+            if (AutoOpenDoors.TryGetValue(room, out AutoOpenDoor autoOpenDoor) && autoOpenDoor)
             {
-                if (door.Room != room) continue;
-
-                if (AutoOpenDoors.TryGetValue(room, out AutoOpenDoor autoOpenDoor) && autoOpenDoor)
-                {
-                    total = 30f;
-                    timer = autoOpenDoor.CooldownTimer;
-                    goto Skip;
-                }
+                total = 30f;
+                timer = autoOpenDoor.CooldownTimer;
+                goto Skip;
             }
         }
 
@@ -1016,7 +1023,7 @@ internal static class MapRoomDoorsUpdatePatch
         Skip:
 
         bool canUseDoors = __instance.Parent.CanUseDoors;
-        float percent = (!canUseDoors || total <= 0f) ? 1f : timer / total;
+        float percent = !canUseDoors || total <= 0f ? 1f : timer / total;
         doorSprite.material.SetFloat(Percent, percent);
 
         if (!DoorTimerTexts.TryGetValue(room, out TextMeshPro doorTimerText))
@@ -1084,12 +1091,12 @@ internal static class TaskPanelBehaviourPatch
         TempPlayerData.Clear();
         TempPointsData.Clear();
         
-        TaskPanel = HudManager.Instance.TaskStuff.transform.FindChild("TaskPanel").gameObject.GetComponent<TaskPanelBehaviour>();
+        TaskPanel = HudManager.Instance.TaskStuff.transform.Find("TaskPanel").gameObject.GetComponent<TaskPanelBehaviour>();
         GameObject clonePanel = Object.Instantiate(TaskPanel.gameObject, TaskPanel.transform.parent);
         clonePanel.name = "RolePanel";
 
-        var tabRolePanel = clonePanel.transform.FindChild("Tab");
-        var actionMap = tabRolePanel.transform.FindChild("InputDisplayGlyph").GetComponent<ActionMapGlyphDisplay>();
+        var tabRolePanel = clonePanel.transform.Find("Tab");
+        var actionMap = tabRolePanel.transform.Find("InputDisplayGlyph").GetComponent<ActionMapGlyphDisplay>();
         actionMap.actionToDisplayMappedGlyphFor = RewiredConstsEnum.Action.ButtonKeyboard;
         
         var newPanel = clonePanel.GetComponent<TaskPanelBehaviour>();
@@ -1111,7 +1118,7 @@ internal static class TaskPanelBehaviourPatch
     internal static void UpdateRoleTab(TaskPanelBehaviour panel, CustomRoles role)
     {
         if (!TabPanelName) TabPanelName = panel.tab.gameObject.GetComponentInChildren<TextMeshPro>();
-        if (!TaskPanel) TaskPanel = HudManager.Instance.TaskStuff.transform.FindChild("TaskPanel").gameObject.GetComponent<TaskPanelBehaviour>();
+        if (!TaskPanel) TaskPanel = HudManager.Instance.TaskStuff.transform.Find("TaskPanel").gameObject.GetComponent<TaskPanelBehaviour>();
         string panelName = GetString(Options.CurrentGameMode != CustomGameMode.Standard ? "GameInfo" : "RoleInfo");
         if (TabPanelName.text != panelName) TabPanelName.text = panelName;
 
@@ -1272,13 +1279,29 @@ internal static class TaskPanelBehaviourPatch
                 {
                     byte playerId = player.PlayerId;
 
-                    FinalTextBuilder.Append("\r\n\r\n")
-                        .Append(GetString("PVP.ATK")).Append(": ").Append(SoloPVP.PlayerATK[playerId].ToString("N1"))
-                        .Append("\r\n")
-                        .Append(GetString("PVP.DF")).Append(": ").Append(SoloPVP.PlayerDF[playerId].ToString("N1"))
-                        .Append("\r\n")
-                        .Append(GetString("PVP.RCO")).Append(": ").Append(SoloPVP.PlayerHPReco[playerId].ToString("N1"))
-                        .Append("\r\n").Append("<size=80%>");
+                    FinalTextBuilder.Append('\r');
+                    FinalTextBuilder.Append('\n');
+                    FinalTextBuilder.Append('\r');
+                    FinalTextBuilder.Append('\n');
+                    FinalTextBuilder.Append(GetString("PVP.ATK"));
+                    FinalTextBuilder.Append(':');
+                    FinalTextBuilder.Append(' ');
+                    FinalTextBuilder.Append(SoloPVP.PlayerATK.GetValueOrDefault(playerId).ToString("N1"));
+                    FinalTextBuilder.Append('\r');
+                    FinalTextBuilder.Append('\n');
+                    FinalTextBuilder.Append(GetString("PVP.DF"));
+                    FinalTextBuilder.Append(':');
+                    FinalTextBuilder.Append(' ');
+                    FinalTextBuilder.Append(SoloPVP.PlayerDF.GetValueOrDefault(playerId).ToString("N1"));
+                    FinalTextBuilder.Append('\r');
+                    FinalTextBuilder.Append('\n');
+                    FinalTextBuilder.Append(GetString("PVP.RCO"));
+                    FinalTextBuilder.Append(':');
+                    FinalTextBuilder.Append(' ');
+                    FinalTextBuilder.Append(SoloPVP.PlayerHPReco.GetValueOrDefault(playerId).ToString("N1"));
+                    FinalTextBuilder.Append('\r');
+                    FinalTextBuilder.Append('\n');
+                    FinalTextBuilder.Append("<size=80%>");
 
                     SortedPlayers.Clear();
                     foreach (var key in playerStates.Keys)
@@ -1389,7 +1412,7 @@ internal static class TaskPanelBehaviourPatch
                 {
                     FinalTextBuilder.Append("\r\n\r\n")
                         .Append("<size=90%>")
-                        .Append(string.Join('\n', Main.EnumeratePlayerControls().Select(pc => new { pc, alive = pc.IsAlive() }).OrderByDescending(x => x.alive).Select(x => $"{(!x.alive ? "<#777777><s>" : "")}{HotPotato.GetIndicator(x.pc.PlayerId)}{(x.alive ? x.pc.PlayerId.ColoredPlayerName() : Main.AllPlayerNames.GetValueOrDefault(x.pc.PlayerId, $"ID {x.pc.PlayerId}"))}{(!x.alive ? $"</color></s>  <#ff0000>{GetString("Dead")}</color>" : "</b>")}")))
+                        .Append(Main.CachedAllPlayerControls().Select(pc => new { pc, alive = pc.IsAlive() }).OrderByDescending(x => x.alive).Join('\n', x => $"{(!x.alive ? "<#777777><s>" : "")}{HotPotato.GetIndicator(x.pc.PlayerId)}{(x.alive ? x.pc.PlayerId.ColoredPlayerName() : Main.AllPlayerNames.GetValueOrDefault(x.pc.PlayerId, $"ID {x.pc.PlayerId}"))}{(!x.alive ? $"</color></s>  <#ff0000>{GetString("Dead")}</color>" : "</b>")}"))
                         .Append("</size>");
                     break;
                 }
@@ -1557,7 +1580,7 @@ internal static class TaskPanelBehaviourPatch
         {
             if (Utils.IsTaskingGameMode())
             {
-                if (!TabText) TabText = __instance.tab.transform.FindChild("TabText_TMP").GetComponent<TextMeshPro>();
+                if (!TabText) TabText = __instance.tab.transform.Find("TabText_TMP").GetComponent<TextMeshPro>();
                 bool fakeTasks = Options.CurrentGameMode is CustomGameMode.Standard or CustomGameMode.HideAndSeek && !Utils.HasTasks(PlayerControl.LocalPlayer.Data, forRecompute: false);
                 string sideText = TranslationController.Instance.GetString(fakeTasks ? StringNames.FakeTasks : StringNames.Tasks);
                 if (fakeTasks) sideText = CustomRoles.ImpostorEHR.ColoredTextByRole(sideText.TrimEnd(':'));
@@ -1601,8 +1624,8 @@ internal static class TaskPanelBehaviourPatch
         __instance.closedPosition = closePosition;
 
         __instance.timer = __instance.open
-            ? Mathf.Min(1f, __instance.timer + (Time.deltaTime / __instance.animationTimeSeconds))
-            : Mathf.Max(0f, __instance.timer - (Time.deltaTime / __instance.animationTimeSeconds));
+            ? Mathf.Min(1f, __instance.timer + Time.deltaTime / __instance.animationTimeSeconds)
+            : Mathf.Max(0f, __instance.timer - Time.deltaTime / __instance.animationTimeSeconds);
 
         var relativePos = new Vector3(
             Mathf.SmoothStep(__instance.closedPosition.x, __instance.openPosition.x, __instance.timer),

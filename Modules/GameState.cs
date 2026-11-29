@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using AmongUs.GameOptions;
 using EHR.Gamemodes;
 using EHR.Modules;
 using EHR.Roles;
@@ -11,7 +10,7 @@ namespace EHR;
 
 public class PlayerState(byte playerId)
 {
-    public static readonly DeathReason[] AllDeathReason = Enum.GetValues<DeathReason>();
+    public static readonly DeathReason[] AllDeathReason = EnumHelper.GetValues<DeathReason>();
     public enum DeathReason
     {
         Kill,
@@ -39,7 +38,6 @@ public class PlayerState(byte playerId)
         Quantization,
         Overtired,
         Ashamed,
-        PissedOff,
         Dismembered,
         LossOfHead,
         Trialed,
@@ -79,6 +77,8 @@ public class PlayerState(byte playerId)
         Shot,
         Diseased,
         Stoned,
+        Collected,
+        Frozen,
 
         // Natural Disasters
         Meteor,
@@ -92,7 +92,7 @@ public class PlayerState(byte playerId)
         etc = -1
     }
 
-    public readonly PlayerControl Player = Utils.GetPlayerById(playerId, false);
+    public readonly PlayerControl Player = Utils.GetPlayerById(playerId);
 
     private readonly byte PlayerId = playerId;
     public readonly List<CustomRoles> SubRoles = [];
@@ -224,7 +224,7 @@ public class PlayerState(byte playerId)
         {
             if (SubRoles.Contains(CustomRoles.Flash) || SubRoles.Contains(CustomRoles.Dynamo) || SubRoles.Contains(CustomRoles.Spurt))
             {
-                Main.AllPlayerSpeed[PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                Main.AllPlayerSpeed[PlayerId] = Options.PlayerSpeed.GetFloat();
                 PlayerGameOptionsSender.SetDirty(PlayerId);
             }
             
@@ -357,7 +357,7 @@ public class PlayerState(byte playerId)
 
         if (role is CustomRoles.Flash or CustomRoles.Dynamo or CustomRoles.Spurt)
         {
-            Main.AllPlayerSpeed[PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+            Main.AllPlayerSpeed[PlayerId] = Options.PlayerSpeed.GetFloat();
             PlayerGameOptionsSender.SetDirty(PlayerId);
         }
 
@@ -380,7 +380,7 @@ public class PlayerState(byte playerId)
             RPC.SendDeathReason(PlayerId, deathReason, IsDead);
             Utils.CheckAndSpawnAdditionalRenegade(GameData.Instance.GetPlayerById(PlayerId));
 
-            if (GameStates.IsMeeting && MeetingHud.Instance.state is MeetingHud.VoteStates.Discussion or MeetingHud.VoteStates.NotVoted or MeetingHud.VoteStates.Voted)
+            if (GameStates.IsMeeting && MeetingHud.Instance.state is MeetingHud.MeetingStates.Discussion or MeetingHud.MeetingStates.NotVoted or MeetingHud.MeetingStates.Voted)
                 MeetingHud.Instance.CheckForEndVoting();
         }
     }
@@ -576,6 +576,8 @@ public static class GameStates
         Vanilla,
         Modded,
         Niko,
+        AOU,
+        GG,
         Local,
         Custom
     }
@@ -592,7 +594,7 @@ public static class GameStates
     public static bool IsFreePlay => AmongUsClient.Instance.NetworkMode == NetworkModes.FreePlay;
     public static bool IsInTask => InGame && !MeetingHud.Instance;
     public static bool IsMeeting => InGame && MeetingHud.Instance;
-    public static bool IsVoting => IsMeeting && MeetingHud.Instance.state is MeetingHud.VoteStates.Voted or MeetingHud.VoteStates.NotVoted;
+    public static bool IsVoting => IsMeeting && MeetingHud.Instance.state is MeetingHud.MeetingStates.Voted or MeetingHud.MeetingStates.NotVoted;
 
     public static bool IsCountDown => GameStartManager.InstanceExists && GameStartManager.Instance.startState == GameStartManager.StartingStates.Countdown;
 
@@ -609,7 +611,10 @@ public static class GameStates
                 "Local Game" => ServerType.Custom,
                 "EU" or "NA" or "AS" => ServerType.Vanilla,
                 "MEU" or "MAS" or "MNA" => ServerType.Modded,
-                _ => regionName.Contains("Niko", StringComparison.OrdinalIgnoreCase) ? ServerType.Niko : ServerType.Custom
+                _ when regionName.Contains("Niko", StringComparison.OrdinalIgnoreCase) => ServerType.Niko,
+                _ when regionName.StartsWith("AOU", StringComparison.OrdinalIgnoreCase) => ServerType.AOU,
+                _ when regionName.StartsWith("GG", StringComparison.OrdinalIgnoreCase) => ServerType.GG,
+                _ => ServerType.Custom
             };
         }
     }
@@ -626,7 +631,10 @@ public static class GameStates
                 "Local Game" => ServerType.Custom,
                 "EU" or "NA" or "AS" => ServerType.Vanilla,
                 "MEU" or "MAS" or "MNA" => ServerType.Modded,
-                _ => regionName.Contains("Niko", StringComparison.OrdinalIgnoreCase) ? ServerType.Niko : ServerType.Custom
+                _ when regionName.Contains("Niko", StringComparison.OrdinalIgnoreCase) => ServerType.Niko,
+                _ when regionName.StartsWith("AOU", StringComparison.OrdinalIgnoreCase) => ServerType.AOU,
+                _ when regionName.StartsWith("GG", StringComparison.OrdinalIgnoreCase) => ServerType.GG,
+                _ => ServerType.Custom
             };
         }
     }

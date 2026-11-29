@@ -186,6 +186,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Freezer => CustomRoles.Shapeshifter,
                 CustomRoles.Changeling => CustomRoles.Phantom,
                 CustomRoles.Swapster => CustomRoles.Shapeshifter,
+                CustomRoles.Transposer => CustomRoles.Shapeshifter,
                 CustomRoles.Kamikaze => CustomRoles.Impostor,
                 CustomRoles.Librarian => CustomRoles.Shapeshifter,
                 CustomRoles.Cantankerous => CustomRoles.Impostor,
@@ -217,6 +218,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Psychic => CustomRoles.Crewmate,
                 CustomRoles.LazyGuy => CustomRoles.Crewmate,
                 CustomRoles.Twister => UsePets ? CustomRoles.Impostor : CustomRoles.Shapeshifter,
+                CustomRoles.Tyrant => CustomRoles.Impostor,
                 CustomRoles.SuperStar => CustomRoles.Crewmate,
                 CustomRoles.Survivor => CustomRoles.Engineer,
                 CustomRoles.Anonymous => CustomRoles.Shapeshifter,
@@ -253,6 +255,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Farmer => CustomRoles.Crewmate,
                 CustomRoles.Captain => CustomRoles.Crewmate,
                 CustomRoles.Transmitter => CustomRoles.Crewmate,
+                CustomRoles.Evader => CustomRoles.Crewmate,
                 CustomRoles.Bouncer => CustomRoles.Crewmate,
                 CustomRoles.Tar => CustomRoles.Crewmate,
                 CustomRoles.Sensor => CustomRoles.Crewmate,
@@ -349,7 +352,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Hangman => CustomRoles.Shapeshifter,
                 CustomRoles.Sunnyboy => CustomRoles.Scientist,
                 CustomRoles.Specter => Options.PhantomCanVent.GetBool() ? CustomRoles.Engineer : CustomRoles.Crewmate,
-                CustomRoles.Judge => CustomRoles.Crewmate,
+                CustomRoles.Prosecutor => CustomRoles.Crewmate,
                 CustomRoles.Councillor => CustomRoles.Impostor,
                 CustomRoles.Mortician => CustomRoles.Crewmate,
                 CustomRoles.Medium => CustomRoles.Crewmate,
@@ -408,6 +411,8 @@ internal static class CustomRolesHelper
                 CustomRoles.NoisemakerEHR => CustomRoles.Noisemaker,
                 CustomRoles.DetectiveEHR => CustomRoles.Detective,
                 CustomRoles.ViperEHR => CustomRoles.Viper,
+                CustomRoles.JudgeEHR => CustomRoles.Judge,
+                CustomRoles.SpiritGuideEHR => CustomRoles.SpiritGuide,
 
                 // Hide And Seek
                 CustomRoles.Hider => CustomRoles.Crewmate,
@@ -465,13 +470,15 @@ internal static class CustomRolesHelper
                 CustomRoles.Shapeshifter => CustomRoles.ShapeshifterEHR,
                 CustomRoles.Detective => CustomRoles.DetectiveEHR,
                 CustomRoles.Viper => CustomRoles.ViperEHR,
+                CustomRoles.Judge => CustomRoles.JudgeEHR,
+                CustomRoles.SpiritGuide => CustomRoles.SpiritGuideEHR,
                 _ => role.IsImpostor() ? CustomRoles.ImpostorEHR : CustomRoles.CrewmateEHR
             };
         }
 
         public RoleTypes GetDYRole(bool load = false)
         {
-            if (!load && ((Options.UsePhantomBasis.GetBool() && Options.UsePhantomBasisForNKs.GetBool()) || role.AlwaysUsesPhantomBase()) && !role.IsImpostor() && role.SimpleAbilityTrigger()) return RoleTypes.Phantom;
+            if (!load && (Options.UsePhantomBasis.GetBool() && Options.UsePhantomBasisForNKs.GetBool() || role.AlwaysUsesPhantomBase()) && !role.IsImpostor() && role.SimpleAbilityTrigger()) return RoleTypes.Phantom;
 
             bool UsePets = !load && Options.UsePets.GetBool();
 
@@ -634,6 +641,7 @@ internal static class CustomRolesHelper
                 CustomRoles.MoonDancer => RoleTypes.Phantom,
                 CustomRoles.Empress => RoleTypes.Phantom,
                 CustomRoles.Shadow => RoleTypes.Phantom,
+                CustomRoles.Tundra => RoleTypes.Impostor,
 
                 _ => RoleTypes.GuardianAngel
             };
@@ -646,12 +654,12 @@ internal static class CustomRolesHelper
 
         public bool IsNonNK(bool check = false)
         {
-            return (!check && role == CustomRoles.Arsonist && CanCheck && Options.IsLoaded && Arsonist.ArsonistKeepsGameGoing != null && !Arsonist.ArsonistKeepsGameGoing.GetBool() && (Arsonist.ArsonistCanIgniteAnytime == null || !Arsonist.ArsonistCanIgniteAnytime.GetBool())) || role.GetNeutralRoleCategory() is RoleOptionType.Neutral_Benign or RoleOptionType.Neutral_Evil or RoleOptionType.Neutral_Pariah;
+            return !check && role == CustomRoles.Arsonist && CanCheck && Options.IsLoaded && Arsonist.ArsonistKeepsGameGoing != null && !Arsonist.ArsonistKeepsGameGoing.GetBool() && (Arsonist.ArsonistCanIgniteAnytime == null || !Arsonist.ArsonistCanIgniteAnytime.GetBool()) || role.GetNeutralRoleCategory() is RoleOptionType.Neutral_Benign or RoleOptionType.Neutral_Evil or RoleOptionType.Neutral_Pariah;
         }
 
         public bool IsNK(bool check = false)
         {
-            return (role == CustomRoles.Arsonist && (check || !CanCheck || !Options.IsLoaded || Arsonist.ArsonistKeepsGameGoing == null || Arsonist.ArsonistKeepsGameGoing.GetBool() || (Arsonist.ArsonistCanIgniteAnytime != null && Arsonist.ArsonistCanIgniteAnytime.GetBool()))) || role is
+            return role == CustomRoles.Arsonist && (check || !CanCheck || !Options.IsLoaded || Arsonist.ArsonistKeepsGameGoing == null || Arsonist.ArsonistKeepsGameGoing.GetBool() || Arsonist.ArsonistCanIgniteAnytime != null && Arsonist.ArsonistCanIgniteAnytime.GetBool()) || role is
                 CustomRoles.Jackal or
                 CustomRoles.Jackpot or
                 CustomRoles.Glitch or
@@ -739,7 +747,7 @@ internal static class CustomRolesHelper
 
         public bool IsImpostor()
         {
-            return (role == CustomRoles.DoubleAgent && (!Options.IsLoaded || !Main.IntroDestroyed)) || role is
+            return role == CustomRoles.DoubleAgent && (!Options.IsLoaded || !Main.IntroDestroyed) || role is
                 CustomRoles.Impostor or
                 CustomRoles.ImpostorEHR or
                 CustomRoles.Phantom or
@@ -801,6 +809,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Freezer or
                 CustomRoles.Changeling or
                 CustomRoles.Swapster or
+                CustomRoles.Transposer or
                 CustomRoles.Loner or
                 CustomRoles.Kamikaze or
                 CustomRoles.Librarian or
@@ -856,6 +865,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Devourer or
                 CustomRoles.Camouflager or
                 CustomRoles.Twister or
+                CustomRoles.Tyrant or
                 CustomRoles.Lurker or
                 CustomRoles.Fakeshifter or
                 CustomRoles.Perplexer;
@@ -913,6 +923,13 @@ internal static class CustomRolesHelper
             if (!Options.UseMeetingShapeshift.GetBool()) return false;
             Type type = role.GetRoleClass().GetType();
             return type.GetMethod("OnMeetingShapeshift")?.DeclaringType == type;
+        }
+
+        public bool UsesJudgeAbilityAsTrigger()
+        {
+            if (!Options.UseJudgeAbilityAsTrigger.GetBool()) return false;
+            Type type = role.GetRoleClass().GetType();
+            return type.GetMethod("OnJudge")?.DeclaringType == type;
         }
 
         public bool PetActivatedAbility()
@@ -982,7 +999,7 @@ internal static class CustomRolesHelper
 
         public bool OnlySpawnsWithPets()
         {
-            return !(((Options.UsePhantomBasis.GetBool() && (!role.IsNeutral() || Options.UsePhantomBasisForNKs.GetBool()))) && role.SimpleAbilityTrigger() && role != CustomRoles.Chemist && !role.AlwaysUsesPhantomBase()) && OnlySpawnsWithPetsRoleList.Contains(role);
+            return !(Options.UsePhantomBasis.GetBool() && (!role.IsNeutral() || Options.UsePhantomBasisForNKs.GetBool()) && role.SimpleAbilityTrigger() && role != CustomRoles.Chemist && !role.AlwaysUsesPhantomBase()) && OnlySpawnsWithPetsRoleList.Contains(role);
         }
 
         public bool NeedUpdateOnLights()
@@ -1069,6 +1086,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Glitch or
                 CustomRoles.Illusionist or
                 CustomRoles.Swapster or
+                CustomRoles.Transposer or
                 CustomRoles.Echo or
                 CustomRoles.Hangman or
                 CustomRoles.Generator;
@@ -1282,6 +1300,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Swapster => RoleOptionType.Impostor_Support,
                 CustomRoles.TimeThief => RoleOptionType.Impostor_Support,
                 CustomRoles.Twister => RoleOptionType.Impostor_Support,
+                CustomRoles.Tyrant => RoleOptionType.Impostor_Support,
                 CustomRoles.Ventriloquist => RoleOptionType.Impostor_Support,
                 CustomRoles.Vindicator => RoleOptionType.Impostor_Support,
                 CustomRoles.YinYanger => RoleOptionType.Impostor_Support,
@@ -1310,6 +1329,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Swiftclaw => RoleOptionType.Impostor_Concealing,
                 CustomRoles.Swooper => RoleOptionType.Impostor_Concealing,
                 CustomRoles.Stealth => RoleOptionType.Impostor_Concealing,
+                CustomRoles.Transposer => RoleOptionType.Impostor_Concealing,
                 CustomRoles.Trickster => RoleOptionType.Impostor_Concealing,
                 CustomRoles.Undertaker => RoleOptionType.Impostor_Concealing,
                 CustomRoles.Vampire => RoleOptionType.Impostor_Concealing,
@@ -1360,10 +1380,15 @@ internal static class CustomRolesHelper
                 CustomRoles.NoisemakerEHR => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.Detective => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.DetectiveEHR => RoleOptionType.Crewmate_Miscellaneous,
+                CustomRoles.Judge => RoleOptionType.Crewmate_Miscellaneous,
+                CustomRoles.JudgeEHR => RoleOptionType.Crewmate_Miscellaneous,
+                CustomRoles.SpiritGuide => RoleOptionType.Crewmate_Miscellaneous,
+                CustomRoles.SpiritGuideEHR => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.Addict => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.CameraMan => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.Carrier => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.Demolitionist => RoleOptionType.Crewmate_Miscellaneous,
+                CustomRoles.Evader => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.Express => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.LazyGuy => RoleOptionType.Crewmate_Miscellaneous,
                 CustomRoles.Journalist => RoleOptionType.Crewmate_Miscellaneous,
@@ -1472,7 +1497,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Ventguard => RoleOptionType.Crewmate_Support,
                 CustomRoles.Wizard => RoleOptionType.Crewmate_Support,
                 CustomRoles.Drainer => RoleOptionType.Crewmate_Killing,
-                CustomRoles.Judge => RoleOptionType.Crewmate_Killing,
+                CustomRoles.Prosecutor => RoleOptionType.Crewmate_Killing,
                 CustomRoles.NiceGuesser => RoleOptionType.Crewmate_Killing,
                 CustomRoles.Retributionist => RoleOptionType.Crewmate_Killing,
                 CustomRoles.Sentinel => RoleOptionType.Crewmate_Killing,
@@ -1564,6 +1589,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Empress or
                 CustomRoles.Summoner or
                 CustomRoles.Shadow or
+                CustomRoles.Tundra or
                 CustomRoles.MoonDancer;
         }
 
@@ -1622,22 +1648,22 @@ internal static class CustomRolesHelper
 
         public bool IsImpostorTeamV2()
         {
-            return (role.IsImpostorTeam() && role != CustomRoles.Trickster && !role.IsConverted()) || role is CustomRoles.Rascal or CustomRoles.Madmate || role.IsMadmate();
+            return role.IsImpostorTeam() && role != CustomRoles.Trickster && !role.IsConverted() || role is CustomRoles.Rascal or CustomRoles.Madmate || role.IsMadmate();
         }
 
         public bool IsNeutralTeamV2()
         {
-            return role.IsConverted() || (role.IsNeutral() && role != CustomRoles.Madmate);
+            return role.IsConverted() || role.IsNeutral() && role != CustomRoles.Madmate;
         }
 
         public bool IsCrewmateTeamV2()
         {
-            return (!role.IsImpostorTeamV2() && !role.IsNeutralTeamV2() && !role.Is(Team.Coven)) || (role == CustomRoles.Trickster && !role.IsConverted());
+            return !role.IsImpostorTeamV2() && !role.IsNeutralTeamV2() && !role.Is(Team.Coven) || role == CustomRoles.Trickster && !role.IsConverted();
         }
 
         public bool IsConverted()
         {
-            return (role == CustomRoles.Egoist && Inspector.InspectorCheckEgoistInt() == 1) || role is
+            return role == CustomRoles.Egoist && Inspector.InspectorCheckEgoistInt() == 1 || role is
                 CustomRoles.Charmed or
                 CustomRoles.Contagious or
                 CustomRoles.Undead or
@@ -1646,12 +1672,12 @@ internal static class CustomRolesHelper
 
         public bool IsRevealingRole(PlayerControl target)
         {
-            return (role is CustomRoles.Mayor && Mayor.MayorRevealWhenDoneTasks.GetBool() && target.AllTasksCompleted()) ||
-                   (role is CustomRoles.SuperStar && Options.EveryOneKnowSuperStar.GetBool()) ||
-                   (role is CustomRoles.Marshall && target.AllTasksCompleted()) ||
-                   (role is CustomRoles.Workaholic && Workaholic.WorkaholicVisibleToEveryone.GetBool()) ||
-                   (role is CustomRoles.Doctor && Options.DoctorVisibleToEveryone.GetBool()) ||
-                   (role is CustomRoles.Bait && Options.BaitNotification.GetBool() && Inspector.InspectorCheckBaitCountType.GetBool());
+            return role is CustomRoles.Mayor && Mayor.MayorRevealWhenDoneTasks.GetBool() && target.AllTasksCompleted() ||
+                   role is CustomRoles.SuperStar && Options.EveryOneKnowSuperStar.GetBool() ||
+                   role is CustomRoles.Marshall && target.AllTasksCompleted() ||
+                   role is CustomRoles.Workaholic && Workaholic.WorkaholicVisibleToEveryone.GetBool() ||
+                   role is CustomRoles.Doctor && Options.DoctorVisibleToEveryone.GetBool() ||
+                   role is CustomRoles.Bait && Options.BaitNotification.GetBool() && Inspector.InspectorCheckBaitCountType.GetBool();
         }
 
         public bool IsVanilla()
@@ -1665,6 +1691,8 @@ internal static class CustomRolesHelper
                 CustomRoles.GuardianAngel or
                 CustomRoles.Impostor or
                 CustomRoles.Detective or
+                CustomRoles.Judge or
+                CustomRoles.SpiritGuide or
                 CustomRoles.Viper or
                 CustomRoles.Phantom or
                 CustomRoles.Shapeshifter;
@@ -1680,6 +1708,8 @@ internal static class CustomRolesHelper
                 CustomRoles.GuardianAngelEHR or
                 CustomRoles.ImpostorEHR or
                 CustomRoles.DetectiveEHR or
+                CustomRoles.JudgeEHR or
+                CustomRoles.SpiritGuideEHR or
                 CustomRoles.ViperEHR or
                 CustomRoles.PhantomEHR or
                 CustomRoles.ShapeshifterEHR;
@@ -1715,16 +1745,27 @@ internal static class CustomRolesHelper
 
         public int GetMode()
         {
-            return Options.GetRoleSpawnMode(role);
+            return role switch
+            {
+                CustomRoles.Nuker => !CustomRoles.Bomber.IsEnable() ? 0 : Bomber.NukerChance.GetInt(),
+                CustomRoles.Bard => !CustomRoles.Arrogance.IsEnable() ? 0 : Arrogance.BardChance.GetInt(),
+                CustomRoles.Sunnyboy => !CustomRoles.Jester.IsEnable() ? 0 : Jester.SunnyboyChance.GetInt(),
+                _ => Options.GetRoleSpawnMode(role)
+            };
+        }
+
+        public int GetAddonMode()
+        {
+            return role.IsEnable() && Options.CustomAdtRoleSpawnRate.TryGetValue(role, out IntegerOptionItem integerOptionItem) ? integerOptionItem.GetInt() : 0;
         }
 
         public bool IsEnable()
         {
             return role switch
             {
-                CustomRoles.Nuker => Bomber.NukerChance.GetInt() > 0,
-                CustomRoles.Bard => Arrogance.BardChance.GetInt() > 0,
-                CustomRoles.Sunnyboy => Jester.SunnyboyChance.GetInt() > 0,
+                CustomRoles.Nuker => CustomRoles.Bomber.IsEnable() && Bomber.NukerChance.GetInt() > 0,
+                CustomRoles.Bard => CustomRoles.Arrogance.IsEnable() && Arrogance.BardChance.GetInt() > 0,
+                CustomRoles.Sunnyboy => CustomRoles.Jester.IsEnable() && Jester.SunnyboyChance.GetInt() > 0,
                 _ => role.GetCount() > 0
             };
         }
@@ -1876,7 +1917,7 @@ internal static class CustomRolesHelper
 
     public static bool CheckAddonConflict(CustomRoles role, PlayerControl pc, bool validateExistingState = false)
     {
-        return role.IsAdditionRole() && !(role.IsGhostRole() && pc.IsAlive()) && (!Main.NeverSpawnTogetherCombos.TryGetValue(OptionItem.CurrentPreset, out Dictionary<CustomRoles, List<CustomRoles>> neverList) || !neverList.TryGetValue(pc.GetCustomRole(), out List<CustomRoles> bannedAddonList) || !bannedAddonList.Contains(role)) && pc.GetCustomRole() is not CustomRoles.GuardianAngelEHR and not CustomRoles.God && !pc.Is(CustomRoles.Madmate) && !pc.Is(CustomRoles.GM) && (validateExistingState || role is not CustomRoles.Lovers) && !pc.Is(CustomRoles.LazyGuy) && (validateExistingState || (Main.IntroDestroyed && Options.AddonAssigningRolesIgnoreMaxAddonsLimit.GetBool()) || !pc.HasSubRole() || pc.GetCustomSubRoles().Count < Options.NoLimitAddonsNumMax.GetInt()) && (!Options.AddonCanBeSettings.TryGetValue(role, out (OptionItem Imp, OptionItem Neutral, OptionItem Crew, OptionItem Coven) o) || ((o.Imp.GetBool() || !pc.GetCustomRole().IsImpostor()) && (o.Neutral.GetBool() || !pc.GetCustomRole().IsNeutral()) && (o.Crew.GetBool() || !pc.IsCrewmate()) && (o.Coven.GetBool() || !pc.Is(Team.Coven)))) && (!role.IsImpOnlyAddon() || (pc.IsImpostor() && !pc.Is(CustomRoles.DoubleAgent)) || (pc.Is(CustomRoles.Traitor) && Traitor.CanGetImpostorOnlyAddons.GetBool())) && role switch
+        return role.IsAdditionRole() && !(role.IsGhostRole() && pc.IsAlive()) && (!Main.NeverSpawnTogetherCombos.TryGetValue(OptionItem.CurrentPreset, out Dictionary<CustomRoles, List<CustomRoles>> neverList) || !neverList.TryGetValue(pc.GetCustomRole(), out List<CustomRoles> bannedAddonList) || !bannedAddonList.Contains(role)) && pc.GetCustomRole() is not CustomRoles.GuardianAngelEHR and not CustomRoles.God && !pc.Is(CustomRoles.Madmate) && !pc.Is(CustomRoles.GM) && (validateExistingState || role is not CustomRoles.Lovers) && !pc.Is(CustomRoles.LazyGuy) && (validateExistingState || Main.IntroDestroyed && Options.AddonAssigningRolesIgnoreMaxAddonsLimit.GetBool() || !pc.HasSubRole() || pc.GetCustomSubRoles().Count < Options.NoLimitAddonsNumMax.GetInt()) && (!Options.AddonCanBeSettings.TryGetValue(role, out (OptionItem Imp, OptionItem Neutral, OptionItem Crew, OptionItem Coven) o) || (o.Imp.GetBool() || !pc.GetCustomRole().IsImpostor()) && (o.Neutral.GetBool() || !pc.GetCustomRole().IsNeutral()) && (o.Crew.GetBool() || !pc.IsCrewmate()) && (o.Coven.GetBool() || !pc.Is(Team.Coven))) && (!role.IsImpOnlyAddon() || pc.IsImpostor() && !pc.Is(CustomRoles.DoubleAgent) || pc.Is(CustomRoles.Traitor) && Traitor.CanGetImpostorOnlyAddons.GetBool()) && role switch
         {
             CustomRoles.Blind when pc.Is(CustomRoles.Sensor) => false,
             CustomRoles.Composter when float.IsNaN(pc.GetAbilityUseLimit()) => false,
@@ -1897,7 +1938,7 @@ internal static class CustomRolesHelper
             CustomRoles.BananaMan when pc.Is(CustomRoles.Disco) || pc.Is(CustomRoles.Doppelganger) => false,
             CustomRoles.Disco when pc.GetCustomRole() is CustomRoles.Chameleon or CustomRoles.Swooper or CustomRoles.Wraith or CustomRoles.Alchemist or CustomRoles.Doppelganger => false,
             CustomRoles.Egoist when pc.Is(CustomRoles.Gangster) => false,
-            CustomRoles.Nimble when pc.GetCustomRole() is CustomRoles.Oxyman or CustomRoles.EngineerEHR or CustomRoles.Mechanic => false,
+            CustomRoles.Nimble when pc.GetCustomRole() is CustomRoles.Oxyman or CustomRoles.EngineerEHR or CustomRoles.Mechanic or CustomRoles.ScientistEHR or CustomRoles.Doctor or CustomRoles.Tracefinder or CustomRoles.Sunnyboy => false,
             CustomRoles.Magnet when pc.Is(Team.Impostor) => false,
             CustomRoles.Swift when pc.Is(CustomRoles.Magnet) => false,
             CustomRoles.Oblivious when pc.Is(CustomRoles.Amnesiac) && Amnesiac.RememberMode.GetValue() == 0 => false,
@@ -1906,7 +1947,7 @@ internal static class CustomRolesHelper
             CustomRoles.Autopsy when pc.Is(CustomRoles.Doctor) || pc.Is(CustomRoles.Tracefinder) || pc.Is(CustomRoles.Scientist) || pc.Is(CustomRoles.ScientistEHR) || pc.Is(CustomRoles.Sunnyboy) => false,
             CustomRoles.Necroview when pc.Is(CustomRoles.Doctor) => false,
             CustomRoles.Lazy when pc.Is(CustomRoles.Speedrunner) => false,
-            CustomRoles.Mischievous when pc.Is(Team.Impostor) || (!pc.GetCustomRole().IsDesyncRole() && !pc.Is(CustomRoles.Bloodlust)) || !pc.IsNeutralKiller() || Main.PlayerStates[pc.PlayerId].Role.CanUseSabotage(pc) => false,
+            CustomRoles.Mischievous when pc.Is(Team.Impostor) || !pc.GetCustomRole().IsDesyncRole() && !pc.Is(CustomRoles.Bloodlust) || !pc.IsNeutralKiller() || Main.PlayerStates[pc.PlayerId].Role.CanUseSabotage(pc) => false,
             CustomRoles.Loyal when pc.IsCrewmate() && !Options.CrewCanBeLoyal.GetBool() => false,
             CustomRoles.Lazy when pc.Is(CustomRoles.LazyGuy) || pc.Is(CustomRoles.Snitch) || pc.Is(CustomRoles.Marshall) || pc.Is(CustomRoles.Transporter) || pc.Is(CustomRoles.Guardian) => false,
             CustomRoles.Tiebreaker when pc.Is(CustomRoles.Dictator) => false,
@@ -1932,6 +1973,7 @@ internal static class CustomRolesHelper
             CustomRoles.Rascal when !pc.IsCrewmate() => false,
             CustomRoles.LazyGuy when pc.GetCustomRole().IsAdditionRole() => false,
             CustomRoles.Stealer when pc.Is(CustomRoles.Vindicator) => false,
+            CustomRoles.Priority when !Main.PlayerStates.TryGetValue(pc.PlayerId, out PlayerState state) || state.Role is not CovenBase coven || coven.CanNeverGetNecronomicon => false,
             CustomRoles.Bloodlust when !pc.GetCustomRole().IsCrewmate() || pc.GetCustomRole().IsTaskBasedCrewmate() || pc.GetCustomRole() is CustomRoles.Medic => false,
             CustomRoles.Mare when pc.GetCustomRole() is CustomRoles.Inhibitor or CustomRoles.Saboteur or CustomRoles.Swift or CustomRoles.Nemesis or CustomRoles.Sniper or CustomRoles.Fireworker or CustomRoles.Swooper or CustomRoles.Vampire => false,
             CustomRoles.Torch when pc.GetCustomRole() is CustomRoles.Lighter or CustomRoles.Ignitor or CustomRoles.Investigator or CustomRoles.Eclipse or CustomRoles.Decryptor => false,
@@ -1942,8 +1984,8 @@ internal static class CustomRolesHelper
             CustomRoles.Lovers when pc.Is(CustomRoles.Romantic) => false,
             CustomRoles.Mare when pc.Is(CustomRoles.LastImpostor) => false,
             CustomRoles.Swift when pc.Is(CustomRoles.Mare) => false,
-            CustomRoles.Schizophrenic when (!pc.IsImpostor() && !pc.IsCrewmate()) || pc.Is(CustomRoles.Madmate) => false,
-            CustomRoles.Loyal when (!pc.IsImpostor() && !pc.IsCrewmate()) || pc.Is(CustomRoles.Madmate) => false,
+            CustomRoles.Schizophrenic when !pc.IsImpostor() && !pc.IsCrewmate() || pc.Is(CustomRoles.Madmate) => false,
+            CustomRoles.Loyal when !pc.IsImpostor() && !pc.IsCrewmate() || pc.Is(CustomRoles.Madmate) => false,
             CustomRoles.Loyal when pc.IsImpostor() && !Options.ImpCanBeLoyal.GetBool() => false,
             CustomRoles.Seer when pc.GetCustomRole() is CustomRoles.Mortician or CustomRoles.TimeMaster => false,
             CustomRoles.Onbound when pc.GetCustomRole() is CustomRoles.SuperStar or CustomRoles.Ankylosaurus or CustomRoles.Car or CustomRoles.Unbound => false,
@@ -1956,8 +1998,8 @@ internal static class CustomRolesHelper
             CustomRoles.Beartrap when pc.Is(CustomRoles.Bait) => false,
             CustomRoles.Schizophrenic when pc.Is(CustomRoles.Dictator) => false,
             CustomRoles.Swift when pc.GetCustomRole() is CustomRoles.Swooper or CustomRoles.Vampire or CustomRoles.Scavenger or CustomRoles.Puppeteer or CustomRoles.Warlock or CustomRoles.Consigliere or CustomRoles.Witch or CustomRoles.Nemesis or CustomRoles.Viper or CustomRoles.ViperEHR => false,
-            CustomRoles.Reach when (pc.GetCustomRole() is CustomRoles.Mafioso or CustomRoles.Evolver or CustomRoles.Berserker) || pc.Is(CustomRoles.Constricted) => false,
-            CustomRoles.Constricted when (pc.GetCustomRole() is CustomRoles.Mafioso or CustomRoles.Evolver or CustomRoles.Berserker) || pc.Is(CustomRoles.Reach) => false,
+            CustomRoles.Reach when pc.GetCustomRole() is CustomRoles.Mafioso or CustomRoles.Evolver or CustomRoles.Berserker || pc.Is(CustomRoles.Constricted) => false,
+            CustomRoles.Constricted when pc.GetCustomRole() is CustomRoles.Mafioso or CustomRoles.Evolver or CustomRoles.Berserker || pc.Is(CustomRoles.Reach) => false,
             CustomRoles.Beartrap when pc.Is(CustomRoles.GuardianAngelEHR) => false,
             CustomRoles.Focused when pc.GetRoleTypes() is not (RoleTypes.Impostor or RoleTypes.Phantom or RoleTypes.Shapeshifter or RoleTypes.Viper) => false,
             CustomRoles.Dizzy when pc.GetRoleTypes() is not (RoleTypes.Impostor or RoleTypes.Phantom or RoleTypes.Shapeshifter or RoleTypes.Viper) => false,
@@ -1972,7 +2014,7 @@ internal static class CustomRolesHelper
             CustomRoles.Busy when !pc.GetTaskState().HasTasks => false,
             CustomRoles.Truant when pc.Is(CustomRoles.SoulHunter) => false,
             CustomRoles.Nimble when !pc.IsCrewmate() => false,
-            CustomRoles.Physicist when !pc.IsCrewmate() || pc.GetCustomRole().IsDesyncRole() || pc.Is(CustomRoles.Survivor) || (pc.Is(CustomRoles.TimeMaster) && !TimeMaster.TimeMasterCanUseVitals.GetBool()) => false,
+            CustomRoles.Physicist when !pc.IsCrewmate() || pc.GetCustomRole().IsDesyncRole() || pc.Is(CustomRoles.Survivor) || pc.Is(CustomRoles.TimeMaster) && !TimeMaster.TimeMasterCanUseVitals.GetBool() => false,
             CustomRoles.Finder when !pc.IsCrewmate() || pc.GetCustomRole().IsDesyncRole() || pc.Is(CustomRoles.Survivor) => false,
             CustomRoles.Noisy when !pc.IsCrewmate() || pc.GetCustomRole().IsDesyncRole() || pc.Is(CustomRoles.Survivor) => false,
             CustomRoles.Examiner when !pc.IsCrewmate() || pc.GetCustomRole().IsDesyncRole() || pc.Is(CustomRoles.Survivor) => false,
@@ -1990,10 +2032,11 @@ internal static class CustomRolesHelper
             CustomRoles.Coroner when pc.Is(CustomRoles.Oblivious) => false,
             CustomRoles.Fragile when pc.Is(CustomRoles.Detour) => false,
             CustomRoles.Physicist when pc.GetCustomRole() is CustomRoles.Tracefinder or CustomRoles.Doctor => false,
+            CustomRoles.Oblivious when pc.GetCustomRole() is CustomRoles.Looter or CustomRoles.Sleuth or CustomRoles.Absorber => false,
             CustomRoles.DoubleShot when pc.GetCustomRole() is not CustomRoles.EvilGuesser and not CustomRoles.NiceGuesser and not CustomRoles.Augur && !Options.GuesserMode.GetBool() => false,
             CustomRoles.DoubleShot when !pc.Is(CustomRoles.Guesser) && !pc.Is(CustomRoles.EvilGuesser) && pc.Is(CustomRoleTypes.Impostor) && !Options.ImpostorsCanGuess.GetBool() => false,
             CustomRoles.DoubleShot when !pc.Is(CustomRoles.Guesser) && !pc.Is(CustomRoles.NiceGuesser) && pc.Is(CustomRoleTypes.Crewmate) && !Options.CrewmatesCanGuess.GetBool() => false,
-            CustomRoles.DoubleShot when !pc.Is(CustomRoles.Guesser) && ((pc.GetCustomRole().IsNonNK() && !Options.PassiveNeutralsCanGuess.GetBool()) || (pc.IsNeutralKiller() && !Options.NeutralKillersCanGuess.GetBool())) => false,
+            CustomRoles.DoubleShot when !pc.Is(CustomRoles.Guesser) && (pc.GetCustomRole().IsNonNK() && !Options.PassiveNeutralsCanGuess.GetBool() || pc.IsNeutralKiller() && !Options.NeutralKillersCanGuess.GetBool()) => false,
             CustomRoles.DoubleShot when !pc.Is(CustomRoles.Guesser) && !pc.Is(CustomRoles.Augur) && pc.Is(CustomRoleTypes.Coven) && !Options.CovenCanGuess.GetBool() => false,
             _ => true
         };

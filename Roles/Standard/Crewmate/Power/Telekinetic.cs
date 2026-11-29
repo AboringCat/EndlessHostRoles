@@ -148,7 +148,7 @@ public class Telekinetic : RoleBase
                 Timer += 30;
                 break;
             case Mode.Doors:
-                DoorsReset.OpenAllDoors();
+                DoorsReset.SetDoors(DoorsReset.ResetMode.AllOpen);
                 Timer += 35;
                 Freeze();
                 break;
@@ -195,7 +195,7 @@ public class Telekinetic : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != target.PlayerId || seer.PlayerId != TelekineticPC.PlayerId || (seer.IsModdedClient() && !hud) || meeting) return string.Empty;
+        if (seer.PlayerId != target.PlayerId || seer.PlayerId != TelekineticPC.PlayerId || seer.IsModdedClient() && !hud || meeting) return string.Empty;
         return string.Format(Translator.GetString("Telekinetic.Suffix"), Translator.GetString($"Telekinetic.Mode.{CurrentMode}"));
     }
 

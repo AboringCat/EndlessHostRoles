@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using AmongUs.GameOptions;
 using EHR.Modules;
@@ -126,16 +125,21 @@ public class Negotiator : RoleBase
 
     public override bool OnVote(PlayerControl voter, PlayerControl target)
     {
+        return Options.UseJudgeAbilityAsTrigger.GetBool() || Options.UseMeetingShapeshift.GetBool() ? base.OnVote(voter, target) : OnJudge(voter, target);
+    }
+
+    public override bool OnJudge(PlayerControl voter, PlayerControl target)
+    {
         if (Starspawn.IsDayBreak) return false;
         if (target == null || voter == null || voter.PlayerId == target.PlayerId || TargetId != byte.MaxValue || voter.GetAbilityUseLimit() < 1f || MinVotingTimeLeftToNegotiate.GetInt() > MeetingTimeManager.VotingTimeLeft || Main.DontCancelVoteList.Contains(voter.PlayerId)) return false;
 
-        bool votedLast = MeetingHud.Instance.playerStates.All(x => x.TargetPlayerId == voter.PlayerId || x.DidVote);
+        bool votedLast = MeetingHud.Instance.playerStates.All(x => x.PlayerId == voter.PlayerId || x.DidVote);
 
         TargetId = target.PlayerId;
         Penalty = votedLast ? NegotiationType.HarmfulAddon : NegotiationType.Suicide;
         voter.RpcRemoveAbilityUse();
 
-        string message = Enum.GetValues<NegotiationType>().Aggregate(Translator.GetString("Negotiator.TargetMessage"), (s, x) => $"{s}\n{(int)x}) {Translator.GetString($"Negotiator.Type.{x}")}");
+        string message = EnumHelper.GetValues<NegotiationType>().Aggregate(Translator.GetString("Negotiator.TargetMessage"), (s, x) => $"{s}\n{(int)x}) {Translator.GetString($"Negotiator.Type.{x}")}");
         Utils.SendMessage(message, target.PlayerId, Translator.GetString("Negotiator.Title"), importance: MessageImportance.High);
 
         Main.DontCancelVoteList.Add(voter.PlayerId);
@@ -144,7 +148,7 @@ public class Negotiator : RoleBase
 
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        OnVote(shapeshifter, target);
+        OnJudge(shapeshifter, target);
     }
 
     public static void ReceiveCommand(PlayerControl pc, int index)

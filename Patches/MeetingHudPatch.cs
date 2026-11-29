@@ -8,9 +8,11 @@ using EHR.Modules;
 using EHR.Roles;
 using HarmonyLib;
 using Hazel;
+using InnerNet;
 using TMPro;
 using UnityEngine;
 using static EHR.Translator;
+using Priority = HarmonyLib.Priority;
 
 namespace EHR.Patches;
 
@@ -20,6 +22,7 @@ internal static class CheckForEndVotingPatch
     public static string EjectionText = string.Empty;
     public static NetworkedPlayerInfo TempExiledPlayer;
     public static bool ShouldSkip;
+    public static bool CommsWasCalled;
 
     private static readonly List<MeetingHud.VoterState> StatesList = [];
     private static MeetingHud.VoterState[] States = [];
@@ -43,12 +46,12 @@ internal static class CheckForEndVotingPatch
             {
                 if (!pva) continue;
 
-                PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+                PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
                 if (!pc) continue;
                 // Dictators who are not dead have already voted.
 
                 // Take the initiative to rebel
-                if (pva.DidVote && pc.PlayerId == pva.VotedFor && pva.VotedFor < 253 && pc.IsAlive())
+                if (pva.DidVote && pc.PlayerId == pva.VotedForId && pva.VotedForId < 253 && pc.IsAlive())
                 {
                     if (Options.MadmateSpawnMode.GetInt() == 2 && Main.MadmateNum < CustomRoles.Madmate.GetCount() && pc.CanBeMadmate())
                     {
@@ -59,15 +62,15 @@ internal static class CheckForEndVotingPatch
                     }
                 }
 
-                if (pc.Is(CustomRoles.Dictator) && pva.DidVote && pc.PlayerId != pva.VotedFor && pva.VotedFor < 253 && pc.Data?.IsDead == false && pc.GetTaskState().CompletedTasksCount >= Dictator.MinTasksToDictate.GetInt())
+                if (pc.Is(CustomRoles.Dictator) && pva.DidVote && pc.PlayerId != pva.VotedForId && pva.VotedForId < 253 && pc.Data?.IsDead == false && pc.GetTaskState().CompletedTasksCount >= Dictator.MinTasksToDictate.GetInt())
                 {
-                    PlayerControl voteTarget = Utils.GetPlayerById(pva.VotedFor);
+                    PlayerControl voteTarget = Utils.GetPlayerById(pva.VotedForId);
                     TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.Suicide, pc.PlayerId);
 
                     StatesList.Add(new()
                     {
-                        VoterId = pva.TargetPlayerId,
-                        VotedForId = pva.VotedFor
+                        VoterId = pva.PlayerId,
+                        VotedForId = pva.VotedForId
                     });
 
                     States = [.. StatesList];
@@ -79,12 +82,12 @@ internal static class CheckForEndVotingPatch
                     if (Main.LastVotedPlayerInfo != null)
                         ConfirmEjections(Main.LastVotedPlayerInfo, false);
 
-                    __instance.RpcVotingComplete(States.ToArray(), voteTarget.Data, false);
+                    __instance.RpcVotingComplete(States.ToArray(), voteTarget.Data, false, false, 0);
 
                     Statistics.OnVotingComplete(States.ToArray(), voteTarget.Data, false, true);
 
                     Logger.Info($"{voteTarget.GetNameWithRole()} expelled by dictator", "Dictator");
-                    CheckForDeathOnExile(PlayerState.DeathReason.Vote, pva.VotedFor);
+                    CheckForDeathOnExile(PlayerState.DeathReason.Vote, pva.VotedForId);
                     Logger.Info("Dictatorship vote, forced end of meeting", "Special Phase");
 
                     MeetingHudRpcClosePatch.AllowClose = true;
@@ -92,18 +95,18 @@ internal static class CheckForEndVotingPatch
                     return true;
                 }
 
-                if (pva.DidVote && pva.VotedFor < 253 && pc.IsAlive())
+                if (pva.DidVote && pva.VotedForId < 253 && pc.IsAlive())
                 {
-                    PlayerControl voteTarget = Utils.GetPlayerById(pva.VotedFor);
+                    PlayerControl voteTarget = Utils.GetPlayerById(pva.VotedForId);
 
                     if (!voteTarget || !voteTarget.IsAlive() || !voteTarget.Data || voteTarget.Data.Disconnected)
                     {
                         pva.UnsetVote();
-                        __instance.RpcClearVote(pc.OwnerId);
-                        __instance.UpdateButtons();
-                        pva.VotedFor = byte.MaxValue;
+                        __instance.RpcClearVote(pva.PlayerId);
+                        __instance.UpdateForeground();
+                        pva.VotedForId = byte.MaxValue;
                     }
-                    else if (voteTarget && !pc.GetCustomRole().CancelsVote() && !pc.UsesMeetingShapeshift())
+                    else if (voteTarget && !pc.GetCustomRole().CancelsVote() && !pc.UsesMeetingShapeshift() && !pc.UsesJudgeAbilityAsTrigger())
                         Main.PlayerStates[pc.PlayerId].Role.OnVote(pc, voteTarget);
                     else if (pc.Is(CustomRoles.Godfather)) Godfather.GodfatherTarget = byte.MaxValue;
                 }
@@ -111,8 +114,10 @@ internal static class CheckForEndVotingPatch
 
             if (!ShouldSkip && !__instance.playerStates.All(ps =>
             {
-                if (!ps || Silencer.ForSilencer.Contains(ps.TargetPlayerId) || !Main.PlayerStates.TryGetValue(ps.TargetPlayerId, out PlayerState st) || st.IsDead || ps.AmDead || ps.DidVote) return true;
-                PlayerControl targetPlayer = Utils.GetPlayerById(ps.TargetPlayerId);
+                if (!ps) return true;
+                byte playerId = ps.PlayerId.Value;
+                if (Silencer.ForSilencer.Contains(playerId) || !Main.PlayerStates.TryGetValue(playerId, out PlayerState st) || st.IsDead || ps.AmDead || ps.DidVote) return true;
+                PlayerControl targetPlayer = Utils.GetPlayerById(playerId);
                 return !targetPlayer || !targetPlayer.Data || targetPlayer.Data.Disconnected;
             })) return false;
 
@@ -124,13 +129,14 @@ internal static class CheckForEndVotingPatch
             {
                 if (!ps) continue;
 
-                voteLog.Info($"{ps.TargetPlayerId,-2}{$"({Utils.GetVoteName(ps.TargetPlayerId)})".PadRightV2(40)}:{ps.VotedFor,-3}({Utils.GetVoteName(ps.VotedFor)})");
-                PlayerControl voter = Utils.GetPlayerById(ps.TargetPlayerId);
+                byte playerId = ps.PlayerId.Value;
+                voteLog.Info($"{playerId,-2}{$"({Utils.GetVoteName(playerId)})".PadRightV2(40)}:{ps.VotedForId,-3}({Utils.GetVoteName(ps.VotedForId)})");
+                PlayerControl voter = Utils.GetPlayerById(playerId);
                 if (!voter || !voter.Data || voter.Data.Disconnected) continue;
 
                 if (Options.VoteMode.GetBool())
                 {
-                    if (ps.VotedFor == 253 && voter.IsAlive() &&
+                    if (ps.VotedForId == 253 && voter.IsAlive() &&
                         !(Options.WhenSkipVoteIgnoreFirstMeeting.GetBool() && MeetingStates.FirstMeeting) &&
                         !(Options.WhenSkipVoteIgnoreNoDeadBody.GetBool() && !MeetingStates.IsExistDeadBody) &&
                         !(Options.WhenSkipVoteIgnoreEmergency.GetBool() && MeetingStates.IsEmergencyMeeting)
@@ -139,53 +145,54 @@ internal static class CheckForEndVotingPatch
                         switch (Options.GetWhenSkipVote())
                         {
                             case VoteMode.Suicide:
-                                TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.SkippedVote, ps.TargetPlayerId);
+                                TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.SkippedVote, playerId);
                                 voteLog.Info($"{voter.GetNameWithRole()} Commit suicide for skipping voting");
                                 break;
                             case VoteMode.SelfVote:
-                                ps.VotedFor = ps.TargetPlayerId;
+                                ps.VotedForId = ps.PlayerId;
                                 voteLog.Info($"{voter.GetNameWithRole()} Self-voting due to skipping voting");
                                 break;
                         }
                     }
 
-                    if (ps.VotedFor == 254 && voter.IsAlive())
+                    if (ps.VotedForId == 254 && voter.IsAlive())
                     {
                         switch (Options.GetWhenNonVote())
                         {
                             case VoteMode.Suicide:
-                                TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.DidntVote, ps.TargetPlayerId);
+                                TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.DidntVote, playerId);
                                 voteLog.Info($"{voter.GetNameWithRole()} Committed suicide for not voting");
                                 break;
                             case VoteMode.SelfVote:
-                                ps.VotedFor = ps.TargetPlayerId;
+                                ps.VotedForId = ps.PlayerId;
                                 voteLog.Info($"{voter.GetNameWithRole()} Self-voting due to not voting");
                                 break;
                             case VoteMode.Skip:
-                                ps.VotedFor = 253;
+                                ps.VotedForId = 253;
                                 voteLog.Info($"{voter.GetNameWithRole()} Skip for not voting");
                                 break;
                         }
                     }
                 }
                 
-                if (ps.VotedFor == 254 && voter.IsAlive() && voter.Is(CustomRoles.Compelled))
-                    TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.DidntVote, ps.TargetPlayerId);
+                if (ps.VotedForId == 254 && voter.IsAlive() && voter.Is(CustomRoles.Compelled))
+                    TryAddAfterMeetingDeathPlayers(PlayerState.DeathReason.DidntVote, playerId);
 
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.FortuneTeller) && FortuneTeller.HideVote.GetBool()) continue;
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.EvilEraser) && EvilEraser.HideVote.GetBool()) continue;
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.NiceEraser) && NiceEraser.HideVote.GetBool()) continue;
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Scout) && Scout.HideVote.GetBool()) continue;
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Oracle) && Oracle.HideVote.GetBool()) continue;
-                if (ps.TargetPlayerId == ps.VotedFor && Options.MadmateSpawnMode.GetInt() == 2 && CustomRoles.Madmate.IsEnable() && MeetingStates.FirstMeeting) continue;
+                if (CheckRole(playerId, CustomRoles.FortuneTeller) && FortuneTeller.HideVote.GetBool()) continue;
+                if (CheckRole(playerId, CustomRoles.EvilEraser) && EvilEraser.HideVote.GetBool()) continue;
+                if (CheckRole(playerId, CustomRoles.NiceEraser) && NiceEraser.HideVote.GetBool()) continue;
+                if (CheckRole(playerId, CustomRoles.Scout) && Scout.HideVote.GetBool()) continue;
+                if (CheckRole(playerId, CustomRoles.Oracle) && Oracle.HideVote.GetBool()) continue;
+                if (ps.PlayerId == ps.VotedForId && Options.MadmateSpawnMode.GetInt() == 2 && CustomRoles.Madmate.IsEnable() && MeetingStates.FirstMeeting) continue;
 
-                bool canVote = !(CheckRole(ps.TargetPlayerId, CustomRoles.Glitch) && !Glitch.CanVote.GetBool());
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Shifter) && !Shifter.CanVote.GetBool()) canVote = false;
-                if (ps.VotedFor.GetPlayer() && CheckRole(ps.VotedFor, CustomRoles.Zombie)) canVote = false;
-                if (Poache.PoachedPlayers != null && Poache.PoachedPlayers.Contains(ps.TargetPlayerId)) canVote = false;
-                if (Silencer.ForSilencer.Contains(ps.TargetPlayerId) && Main.AllAlivePlayerControlsCount > Silencer.MaxPlayersAliveForSilencedToVote.GetInt()) canVote = false;
+                bool canVote = !(CheckRole(playerId, CustomRoles.Glitch) && !Glitch.CanVote.GetBool());
+                if (CheckRole(playerId, CustomRoles.Shifter) && !Shifter.CanVote.GetBool()) canVote = false;
+                if (ps.VotedForId.Value.GetPlayer() && CheckRole(ps.VotedForId, CustomRoles.Zombie)) canVote = false;
+                if (CheckRole(playerId, CustomRoles.Degraded)) canVote = false;
+                if (Poache.PoachedPlayers != null && Poache.PoachedPlayers.Contains(playerId)) canVote = false;
+                if (Silencer.ForSilencer.Contains(playerId) && Main.AllAlivePlayerControlsCount > Silencer.MaxPlayersAliveForSilencedToVote.GetInt()) canVote = false;
 
-                switch (Main.PlayerStates[ps.TargetPlayerId].Role)
+                switch (Main.PlayerStates[playerId].Role)
                 {
                     case Adventurer { IsEnable: true } av when av.ActiveWeapons.Contains(Adventurer.Weapon.Proxy):
                         AddVote();
@@ -199,29 +206,32 @@ internal static class CheckForEndVotingPatch
                     case Mayor mayor when !Mayor.MayorHideVote.GetBool():
                         Loop.Times(Mayor.MayorAdditionalVote.GetInt() + mayor.TaskVotes, _ => AddVote());
                         break;
+                    case Survivor when Main.AllAlivePlayerControlsCount <= Survivor.ThirdAbility.GetInt():
+                        Loop.Times(Survivor.AdditionalVote.GetInt(), _ => AddVote());
+                        break;
                 }
 
                 if (canVote) AddVote();
 
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Magistrate) && Magistrate.CallCourtNextMeeting) Loop.Times(Magistrate.ExtraVotes.GetInt(), _ => AddVote());
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Vindicator) && !Options.VindicatorHideVote.GetBool()) Loop.Times(Options.VindicatorAdditionalVote.GetInt(), _ => AddVote());
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Knighted)) AddVote();
+                if (CheckRole(playerId, CustomRoles.Magistrate) && Magistrate.CallCourtNextMeeting) Loop.Times(Magistrate.ExtraVotes.GetInt(), _ => AddVote());
+                if (CheckRole(playerId, CustomRoles.Vindicator) && !Options.VindicatorHideVote.GetBool()) Loop.Times(Options.VindicatorAdditionalVote.GetInt(), _ => AddVote());
+                if (CheckRole(playerId, CustomRoles.Knighted)) AddVote();
 
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Schizophrenic) && Options.DualVotes.GetBool())
+                if (CheckRole(playerId, CustomRoles.Schizophrenic) && Options.DualVotes.GetBool())
                 {
-                    int count = StatesList.Count(x => x.VoterId == ps.TargetPlayerId && x.VotedForId == ps.VotedFor);
+                    int count = StatesList.Count(x => x.VoterId == playerId && x.VotedForId == ps.VotedForId);
                     Loop.Times(count, _ => AddVote());
                 }
 
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Stealer))
+                if (CheckRole(playerId, CustomRoles.Stealer))
                 {
-                    var count = (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == ps.TargetPlayerId) * Options.VotesPerKill.GetFloat());
+                    var count = (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == playerId) * Options.VotesPerKill.GetFloat());
                     Loop.Times(count, _ => AddVote());
                 }
 
-                if (CheckRole(ps.TargetPlayerId, CustomRoles.Pickpocket))
+                if (CheckRole(playerId, CustomRoles.Pickpocket))
                 {
-                    var count = (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == ps.TargetPlayerId) * Pickpocket.VotesPerKill.GetFloat());
+                    var count = (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == playerId) * Pickpocket.VotesPerKill.GetFloat());
                     Loop.Times(count, _ => AddVote());
                 }
 
@@ -230,8 +240,8 @@ internal static class CheckForEndVotingPatch
                 void AddVote() =>
                     StatesList.Add(new()
                     {
-                        VoterId = ps.TargetPlayerId,
-                        VotedForId = ps.VotedFor
+                        VoterId = playerId,
+                        VotedForId = ps.VotedForId
                     });
             }
 
@@ -338,7 +348,19 @@ internal static class CheckForEndVotingPatch
             if (Main.LastVotedPlayerInfo != null)
                 ConfirmEjections(Main.LastVotedPlayerInfo, braked);
 
-            __instance.RpcVotingComplete(States.ToArray(), exiledPlayer, tie);
+            // Vanilla Judge code
+            bool wasOverruled = false;
+            ushort overruleNonce = 0;
+            if (__instance.TryGetWinningOverrule(out JudgeOverrule winningOverrule, out NetworkedPlayerInfo judgePlayerInfo, out NetworkedPlayerInfo overruledPlayerInfo))
+            {
+                wasOverruled = true;
+                overruleNonce = winningOverrule.OverruleNonce;
+                exiledPlayer = overruledPlayerInfo.Object.GetTeam() is Team.Impostor or Team.Coven || overruledPlayerInfo.Object.GetCustomRole().GetNeutralRoleCategory() is RoleOptionType.Neutral_Evil or RoleOptionType.Neutral_Pariah or RoleOptionType.Neutral_Killing
+                    ? GameData.Instance.GetPlayerById(winningOverrule.OverruledPlayerId)
+                    : judgePlayerInfo;
+            }
+
+            __instance.RpcVotingComplete(States.ToArray(), exiledPlayer, tie, wasOverruled, overruleNonce);
 
             Statistics.OnVotingComplete(States.ToArray(), exiledPlayer, tie, false);
 
@@ -533,7 +555,7 @@ internal static class CheckForEndVotingPatch
         if (Options.CurrentGameMode == CustomGameMode.TheMindGame)
             name = TheMindGame.GetEjectionMessage(exileId);
 
-        name = name.Replace("color=", string.Empty) + "<size=0>";
+        name = name.Replace("color=#", "#") + "<size=0>";
         TempExiledPlayer = exiledPlayer;
         EjectionText = name;
     }
@@ -598,8 +620,7 @@ internal static class CheckForEndVotingPatch
 
     private static PlayerControl PickRevengeTarget(PlayerControl exiledplayer /*, PlayerState.DeathReason deathReason*/)
     {
-        List<PlayerControl> targetList = [];
-        targetList.AddRange(Main.EnumerateAlivePlayerControls().Where(candidate => candidate != exiledplayer && !Main.AfterMeetingDeathPlayers.ContainsKey(candidate.PlayerId)));
+        List<PlayerControl> targetList = [.. Main.EnumerateAlivePlayerControls().Where(candidate => candidate != exiledplayer && !Main.AfterMeetingDeathPlayers.ContainsKey(candidate.PlayerId))];
 
         if (targetList.Count == 0) return null;
 
@@ -621,18 +642,19 @@ internal static class ExtendedMeetingHud
         {
             if (!ps) continue;
 
-            if (ps.VotedFor is not 252 and not byte.MaxValue and not 254)
+            if (ps.VotedForId.Value is not 252 and not byte.MaxValue and not 254)
             {
                 var voteNum = 1;
 
-                PlayerControl target = Utils.GetPlayerById(ps.VotedFor);
+                byte psPlayerId = ps.PlayerId.Value;
+                PlayerControl target = Utils.GetPlayerById(ps.VotedForId);
 
                 if (target)
                 {
-                    if (target.Is(CustomRoles.Zombie) || (target.Is(CustomRoles.Shifter) && !Shifter.CanBeVoted.GetBool()))
+                    if (target.Is(CustomRoles.Zombie) || target.Is(CustomRoles.Shifter) && !Shifter.CanBeVoted.GetBool())
                         voteNum = 0;
 
-                    if (CheckForEndVotingPatch.CheckRole(ps.TargetPlayerId, CustomRoles.Tiebreaker))
+                    if (CheckForEndVotingPatch.CheckRole(psPlayerId, CustomRoles.Tiebreaker))
                     {
                         if (!Main.TiebreakerVoteFor.Contains(target.PlayerId))
                             Main.TiebreakerVoteFor.Add(target.PlayerId);
@@ -641,14 +663,15 @@ internal static class ExtendedMeetingHud
                     Collector.CollectorVotes(target, ps);
                 }
 
-                if (Poache.PoachedPlayers != null && Poache.PoachedPlayers.Contains(ps.TargetPlayerId)) voteNum = 0;
-                if (Silencer.ForSilencer.Contains(ps.TargetPlayerId) && Main.AllAlivePlayerControlsCount > Silencer.MaxPlayersAliveForSilencedToVote.GetInt()) voteNum = 0;
+                if (Poache.PoachedPlayers != null && Poache.PoachedPlayers.Contains(psPlayerId)) voteNum = 0;
+                if (Silencer.ForSilencer.Contains(psPlayerId) && Main.AllAlivePlayerControlsCount > Silencer.MaxPlayersAliveForSilencedToVote.GetInt()) voteNum = 0;
 
-                if (CheckForEndVotingPatch.CheckRole(ps.TargetPlayerId, CustomRoles.Knighted)) voteNum += 1;
-                if (CheckForEndVotingPatch.CheckRole(ps.TargetPlayerId, CustomRoles.Schizophrenic) && Options.DualVotes.GetBool()) voteNum += voteNum;
-                if (CheckForEndVotingPatch.CheckRole(ps.TargetPlayerId, CustomRoles.Stealer)) voteNum += (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == ps.TargetPlayerId) * Options.VotesPerKill.GetFloat());
+                if (CheckForEndVotingPatch.CheckRole(psPlayerId, CustomRoles.Knighted)) voteNum += 1;
+                if (CheckForEndVotingPatch.CheckRole(psPlayerId, CustomRoles.Degraded)) voteNum -= 1;
+                if (CheckForEndVotingPatch.CheckRole(psPlayerId, CustomRoles.Schizophrenic) && Options.DualVotes.GetBool()) voteNum += voteNum;
+                if (CheckForEndVotingPatch.CheckRole(psPlayerId, CustomRoles.Stealer)) voteNum += (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == psPlayerId) * Options.VotesPerKill.GetFloat());
                 
-                switch (Main.PlayerStates[ps.TargetPlayerId].Role)
+                switch (Main.PlayerStates[psPlayerId].Role)
                 {
                     case Dad { IsEnable: true } dad when dad.UsingAbilities.Contains(Dad.Ability.GoForMilk):
                     case Shifter when !Shifter.CanVote.GetBool():
@@ -668,7 +691,7 @@ internal static class ExtendedMeetingHud
                         voteNum += Survivor.AdditionalVote.GetInt();
                         break;
                     case Pickpocket:
-                        voteNum += (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == ps.TargetPlayerId) * Pickpocket.VotesPerKill.GetFloat());
+                        voteNum += (int)(Main.EnumeratePlayerControls().Count(x => x.GetRealKiller()?.PlayerId == psPlayerId) * Pickpocket.VotesPerKill.GetFloat());
                         break;
                     case Vindicator:
                         voteNum += Options.VindicatorAdditionalVote.GetInt();
@@ -678,9 +701,9 @@ internal static class ExtendedMeetingHud
                         break;
                 }
 
-                if (ps.TargetPlayerId == ps.VotedFor && Options.MadmateSpawnMode.GetInt() == 2 && CustomRoles.Madmate.IsEnable() && MeetingStates.FirstMeeting) voteNum = 0;
+                if (psPlayerId == ps.VotedForId && Options.MadmateSpawnMode.GetInt() == 2 && CustomRoles.Madmate.IsEnable() && MeetingStates.FirstMeeting) voteNum = 0;
 
-                dic[ps.VotedFor] = !dic.TryGetValue(ps.VotedFor, out int num) ? voteNum : num + voteNum;
+                dic[ps.VotedForId] = !dic.TryGetValue(ps.VotedForId, out int num) ? voteNum : num + voteNum;
             }
         }
 
@@ -740,7 +763,8 @@ internal static class MeetingHudStartPatch
 
                 if (Settings.Length > 0) RoleDescMsgs.Add(new("\n", pc.PlayerId, Settings.ToString()));
                 if (role.UsesPetInsteadOfKill()) RoleDescMsgs.Add(new("\n", pc.PlayerId, GetString("UsesPetInsteadOfKillNotice")));
-                if (pc.UsesMeetingShapeshift()) RoleDescMsgs.Add(new("\n", pc.PlayerId, GetString("UsesMeetingShapeshiftNotice")));
+                if (pc.UsesJudgeAbilityAsTrigger()) RoleDescMsgs.Add(new("\n", pc.PlayerId, GetString("UsesJudgeAbilityAsTriggerNotice")));
+                else if (pc.UsesMeetingShapeshift()) RoleDescMsgs.Add(new("\n", pc.PlayerId, GetString("UsesMeetingShapeshiftNotice")));
 
                 RoleDescMsgs.Add(new(Sb.ToString(), pc.PlayerId, TitleSb.ToString()));
             }
@@ -778,8 +802,7 @@ internal static class MeetingHudStartPatch
                 if (pc.Is(CustomRoles.Workaholic))
                     Workaholic.WorkaholicAlive.Add(pc.PlayerId);
 
-            List<string> workaholicAliveList = [];
-            workaholicAliveList.AddRange(Workaholic.WorkaholicAlive.Select(whId => Main.AllPlayerNames[whId]));
+            List<string> workaholicAliveList = [.. Workaholic.WorkaholicAlive.Select(whId => Main.AllPlayerNames[whId])];
 
             string separator = TranslationController.Instance.currentLanguage.languageID is SupportedLangs.English or SupportedLangs.Russian ? "], [" : "】, 【";
             AddMsg(string.Format(GetString("WorkaholicAdviceAlive"), string.Join(separator, workaholicAliveList)), 255, CustomRoles.Workaholic.ColoredTextByRole(GetString("WorkaholicAliveTitle")));
@@ -792,8 +815,7 @@ internal static class MeetingHudStartPatch
                 if (pc.Is(CustomRoles.Bait))
                     Main.BaitAlive.Add(pc.PlayerId);
 
-            List<string> baitAliveList = [];
-            baitAliveList.AddRange(Main.BaitAlive.Select(whId => Main.AllPlayerNames[whId]));
+            List<string> baitAliveList = [.. Main.BaitAlive.Select(whId => Main.AllPlayerNames[whId])];
 
             string separator = TranslationController.Instance.currentLanguage.languageID is SupportedLangs.English or SupportedLangs.Russian ? "], [" : "】, 【";
             AddMsg(string.Format(GetString("BaitAdviceAlive"), string.Join(separator, baitAliveList)), 255, CustomRoles.Bait.ColoredTextByRole(GetString("BaitAliveTitle")));
@@ -875,7 +897,7 @@ internal static class MeetingHudStartPatch
     {
         Logger.Info("------------Meeting Start------------", "Phase");
         GameStates.AlreadyDied |= !Utils.IsAllAlive;
-        ReportDeadBodyPatch.WaitReport.SetAllValues([]);
+        ReportDeadBodyPatch.WaitReport.Values.Do(x => x.Clear());
         MeetingStates.MeetingCalled = true;
         MeetingStates.MeetingNum++;
         CheckForEndVotingPatch.TempExiledPlayer = null;
@@ -893,7 +915,7 @@ internal static class MeetingHudStartPatch
 
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl target = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl target = Utils.GetPlayerById(pva.PlayerId);
             if (!target) continue;
 
             bool shouldSeeTargetAddons = seer.PlayerId == target.PlayerId || new[] { seer, target }.All(x => x.Is(Team.Impostor));
@@ -910,31 +932,31 @@ internal static class MeetingHudStartPatch
 
             roleTextMeeting.enabled =
                 target.AmOwner ||
-                (Main.VisibleTasksCount && !seer.IsAlive() && Options.GhostCanSeeOtherRoles.GetBool()) ||
-                (seer.Is(CustomRoles.Mimic) && Main.VisibleTasksCount && !target.IsAlive() && Options.MimicCanSeeDeadRoles.GetBool()) ||
-                (target.Is(CustomRoles.Gravestone) && Main.VisibleTasksCount && !target.IsAlive()) ||
-                (Main.LoversPlayers.TrueForAll(x => x.PlayerId == target.PlayerId || x.PlayerId == seer.PlayerId) && Main.LoversPlayers.Count == 2 && Lovers.LoverKnowRoles.GetBool()) ||
-                (seer.Is(CustomRoleTypes.Coven) && target.Is(CustomRoleTypes.Coven)) ||
-                (target.Is(CustomRoleTypes.Impostor) && seer.Is(CustomRoleTypes.Impostor) && Options.ImpKnowAlliesRole.GetBool() && CustomTeamManager.ArentInCustomTeam(seer.PlayerId, target.PlayerId)) ||
-                (target.Is(CustomRoleTypes.Impostor) && seer.IsMadmate() && Options.MadmateKnowWhosImp.GetBool()) ||
-                (target.IsMadmate() && seer.Is(CustomRoleTypes.Impostor) && Options.ImpKnowWhosMadmate.GetBool()) ||
-                (target.Is(CustomRoleTypes.Impostor) && seer.Is(CustomRoles.Crewpostor) && Options.AlliesKnowCrewpostor.GetBool()) ||
-                (target.Is(CustomRoleTypes.Impostor) && seer.Is(CustomRoles.Hypocrite) && Hypocrite.AlliesKnowHypocrite.GetBool()) ||
-                (target.Is(CustomRoles.Crewpostor) && seer.Is(CustomRoleTypes.Impostor) && Options.CrewpostorKnowsAllies.GetBool()) ||
-                (target.Is(CustomRoles.Hypocrite) && seer.Is(CustomRoleTypes.Impostor) && Hypocrite.KnowsAllies.GetBool()) ||
-                (target.IsMadmate() && seer.IsMadmate() && Options.MadmateKnowWhosMadmate.GetBool()) ||
-                ((target.Is(CustomRoles.Jackal) || target.Is(CustomRoles.Sidekick)) && (seer.Is(CustomRoles.Sidekick) || seer.Is(CustomRoles.Jackal))) ||
-                (target.Is(CustomRoles.Workaholic) && Workaholic.WorkaholicVisibleToEveryone.GetBool()) ||
-                (target.Is(CustomRoles.Doctor) && !target.HasEvilAddon() && Options.DoctorVisibleToEveryone.GetBool()) ||
-                (target.Is(CustomRoles.Mayor) && Mayor.MayorRevealWhenDoneTasks.GetBool() && target.GetTaskState().IsTaskFinished) ||
-                (target.Is(CustomRoles.Marshall) && Marshall.CanSeeMarshall(seer) && target.GetTaskState().IsTaskFinished) ||
-                (Main.PlayerStates[target.PlayerId].deathReason == PlayerState.DeathReason.Vote && Options.SeeEjectedRolesInMeeting.GetBool()) ||
-                (CustomTeamManager.AreInSameCustomTeam(target.PlayerId, seer.PlayerId) && CustomTeamManager.IsSettingEnabledForPlayerTeam(target.PlayerId, CTAOption.KnowRoles)) ||
+                Main.VisibleTasksCount && !seer.IsAlive() && Options.GhostCanSeeOtherRoles.GetBool() ||
+                seer.Is(CustomRoles.Mimic) && Main.VisibleTasksCount && !target.IsAlive() && Options.MimicCanSeeDeadRoles.GetBool() ||
+                target.Is(CustomRoles.Gravestone) && Main.VisibleTasksCount && !target.IsAlive() ||
+                Main.LoversPlayers.TrueForAll(x => x.PlayerId == target.PlayerId || x.PlayerId == seer.PlayerId) && Main.LoversPlayers.Count == 2 && Lovers.LoverKnowRoles.GetBool() ||
+                seer.Is(CustomRoleTypes.Coven) && target.Is(CustomRoleTypes.Coven) ||
+                target.Is(CustomRoleTypes.Impostor) && seer.Is(CustomRoleTypes.Impostor) && Options.ImpKnowAlliesRole.GetBool() && CustomTeamManager.ArentInCustomTeam(seer.PlayerId, target.PlayerId) ||
+                target.Is(CustomRoleTypes.Impostor) && seer.IsMadmate() && Options.MadmateKnowWhosImp.GetBool() ||
+                target.IsMadmate() && seer.Is(CustomRoleTypes.Impostor) && Options.ImpKnowWhosMadmate.GetBool() ||
+                target.Is(CustomRoleTypes.Impostor) && seer.Is(CustomRoles.Crewpostor) && Options.AlliesKnowCrewpostor.GetBool() ||
+                target.Is(CustomRoleTypes.Impostor) && seer.Is(CustomRoles.Hypocrite) && Hypocrite.AlliesKnowHypocrite.GetBool() ||
+                target.Is(CustomRoles.Crewpostor) && seer.Is(CustomRoleTypes.Impostor) && Options.CrewpostorKnowsAllies.GetBool() ||
+                target.Is(CustomRoles.Hypocrite) && seer.Is(CustomRoleTypes.Impostor) && Hypocrite.KnowsAllies.GetBool() ||
+                target.IsMadmate() && seer.IsMadmate() && Options.MadmateKnowWhosMadmate.GetBool() ||
+                (target.Is(CustomRoles.Jackal) || target.Is(CustomRoles.Sidekick)) && (seer.Is(CustomRoles.Sidekick) || seer.Is(CustomRoles.Jackal)) ||
+                target.Is(CustomRoles.Workaholic) && Workaholic.WorkaholicVisibleToEveryone.GetBool() ||
+                target.Is(CustomRoles.Doctor) && !target.HasEvilAddon() && Options.DoctorVisibleToEveryone.GetBool() ||
+                target.Is(CustomRoles.Mayor) && Mayor.MayorRevealWhenDoneTasks.GetBool() && target.GetTaskState().IsTaskFinished ||
+                target.Is(CustomRoles.Marshall) && Marshall.CanSeeMarshall(seer) && target.GetTaskState().IsTaskFinished ||
+                Main.PlayerStates[target.PlayerId].deathReason == PlayerState.DeathReason.Vote && Options.SeeEjectedRolesInMeeting.GetBool() ||
+                CustomTeamManager.AreInSameCustomTeam(target.PlayerId, seer.PlayerId) && CustomTeamManager.IsSettingEnabledForPlayerTeam(target.PlayerId, CTAOption.KnowRoles) ||
                 Main.PlayerStates.Values.Any(x => x.Role.KnowRole(seer, target)) ||
-                (Markseeker.PlayerIdList != null && Markseeker.PlayerIdList.Any(x => Main.PlayerStates[x].Role is Markseeker { IsEnable: true, TargetRevealed: true } ms && ms.MarkedId == target.PlayerId)) ||
+                Markseeker.PlayerIdList != null && Markseeker.PlayerIdList.Any(x => Main.PlayerStates[x].Role is Markseeker { IsEnable: true, TargetRevealed: true } ms && ms.MarkedId == target.PlayerId) ||
                 seer.IsRevealedPlayer(target) ||
-                (seer.Is(CustomRoles.God) && God.KnowInfo.GetValue() == 2) ||
-                (seer.Is(CustomRoles.Revenant) && Revenant.KnowInfo.GetValue() == 1) ||
+                seer.Is(CustomRoles.God) && God.KnowInfo.GetValue() == 2 ||
+                seer.Is(CustomRoles.Revenant) && Revenant.KnowInfo.GetValue() == 1 ||
                 seer.Is(CustomRoles.GM) ||
                 Main.GodMode.Value;
 
@@ -978,10 +1000,10 @@ internal static class MeetingHudStartPatch
             deathReasonTextMeeting.gameObject.name = "DeathReasonTextMeeting";
             deathReasonTextMeeting.enableWordWrapping = false;
             deathReasonTextMeeting.enabled = seer.KnowDeathReason(target);
-            Transform child = deathReasonTextMeeting.transform.FindChild("RoleTextMeeting");
+            Transform child = deathReasonTextMeeting.transform.Find("RoleTextMeeting");
             if (child) Object.Destroy(child.gameObject);
 
-            byte id = pva.TargetPlayerId;
+            byte id = pva.PlayerId;
             
             if (Doppelganger.SwappedIDs.FindFirst(x => x.Item1 == id || x.Item2 == id, out var pair))
             {
@@ -1020,7 +1042,7 @@ internal static class MeetingHudStartPatch
             }, 8f, log: false);
 
             NotifyRoleSkillOnMeetingStart();
-
+            
             LateTask.New(() =>
             {
                 var sender = CustomRpcSender.Create("RpcSetNameEx on meeting start", SendOption.Reliable);
@@ -1047,11 +1069,27 @@ internal static class MeetingHudStartPatch
                 sender.SendMessage();
             }, 3f, "SetName To Chat");
 
-            if (Options.UseMeetingShapeshift.GetBool())
+            if (Options.UseJudgeAbilityAsTrigger.GetBool())
             {
                 LateTask.New(() =>
                 {
-                    if (!MeetingHud.Instance || MeetingHud.Instance.state is MeetingHud.VoteStates.Results or MeetingHud.VoteStates.Proceeding) return;
+                    if (!MeetingHud.Instance || MeetingHud.Instance.state is MeetingHud.MeetingStates.Results or MeetingHud.MeetingStates.Proceeding) return;
+
+                    if (Utils.IsActive(SystemTypes.Comms))
+                    {
+                        CheckForEndVotingPatch.CommsWasCalled = true;
+                        if (Main.NormalOptions.MapId is 1 or 5) ShipStatus.Instance.UpdateSystem(SystemTypes.Comms, PlayerControl.LocalPlayer, 17);
+                        ShipStatus.Instance.UpdateSystem(SystemTypes.Comms, PlayerControl.LocalPlayer, 16);
+                    }
+
+                    Main.EnumerateAlivePlayerControls().DoIf(x => x.UsesJudgeAbilityAsTrigger(), x => x.RpcSetRoleDesync(RoleTypes.Judge, x.OwnerId));
+                }, 1f, "Set Shapeshifter Role For Meeting Use");
+            }
+            else if (Options.UseMeetingShapeshift.GetBool())
+            {
+                LateTask.New(() =>
+                {
+                    if (!MeetingHud.Instance || MeetingHud.Instance.state is MeetingHud.MeetingStates.Results or MeetingHud.MeetingStates.Proceeding) return;
 
                     var aapc = Main.AllAlivePlayerControlsToList;
                     bool restrictions = Options.GuesserNumRestrictions.GetBool();
@@ -1059,7 +1097,7 @@ internal static class MeetingHudStartPatch
 
                     foreach (PlayerControl pc in aapc)
                     {
-                        if (pc.UsesMeetingShapeshift() || (meetingSSForGuessing && !pc.IsModdedClient() && GuessManager.StartMeetingPatch.CanGuess(pc, restrictions)))
+                        if (pc.UsesMeetingShapeshift() || meetingSSForGuessing && !pc.IsModdedClient() && GuessManager.StartMeetingPatch.CanGuess(pc, restrictions))
                         {
                             var sender = CustomRpcSender.Create($"RpcSetRoleDesync for meeting shapeshift ({Main.AllPlayerNames.GetValueOrDefault(pc.PlayerId, "Someone")})", SendOption.Reliable);
                             sender.RpcSetRole(pc, RoleTypes.Shapeshifter, pc.OwnerId);
@@ -1075,7 +1113,7 @@ internal static class MeetingHudStartPatch
         {
             if (!pva) continue;
 
-            PlayerControl target = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl target = Utils.GetPlayerById(pva.PlayerId);
             if (!target) continue;
 
             if (seer.GetCustomRole().GetDYRole() is RoleTypes.Shapeshifter or RoleTypes.Phantom)
@@ -1179,6 +1217,8 @@ internal static class MeetingHudStartPatch
                 pva.NameText.SetText(name);
             }
         }
+        
+        SendChatNotePatch.Voted.Clear();
 
         // -------------------------------------------------------------------------------------------
 
@@ -1186,7 +1226,7 @@ internal static class MeetingHudStartPatch
 
         GuessManager.StartMeetingPatch.Postfix(__instance);
         Inspector.StartMeetingPatch.Postfix(__instance);
-        Judge.StartMeetingPatch.Postfix(__instance);
+        Prosecutor.StartMeetingPatch.Postfix(__instance);
         Swapper.StartMeetingPatch.Postfix(__instance);
         Councillor.StartMeetingPatch.Postfix(__instance);
         Nemesis.StartMeetingPatch.Postfix(__instance);
@@ -1218,13 +1258,13 @@ internal static class MeetingHudUpdatePatch
     private static void ClearShootButton(MeetingHud __instance, bool forceAll = false)
     {
         __instance.playerStates.DoIf(
-            x => (forceAll || !Main.PlayerStates.TryGetValue(x.TargetPlayerId, out PlayerState ps) || ps.IsDead) && x.transform.FindChild("ShootButton"),
-            x => Object.Destroy(x.transform.FindChild("ShootButton").gameObject));
+            x => (forceAll || !Main.PlayerStates.TryGetValue(x.PlayerId, out PlayerState ps) || ps.IsDead) && x.transform.Find("ShootButton"),
+            x => Object.Destroy(x.transform.Find("ShootButton").gameObject));
     }
 
     public static bool Prefix(MeetingHud __instance)
     {
-        if (__instance.CurrentState != MeetingHud.VoteStates.Results) return true;
+        if (__instance.CurrentState != MeetingHud.MeetingStates.Results) return true;
 
         __instance.discussionTimer += Time.deltaTime;
 
@@ -1235,7 +1275,7 @@ internal static class MeetingHudUpdatePatch
         if (AmongUsClient.Instance.AmHost && num5 <= 0f)
         {
             MeetingHudRpcClosePatch.AllowClose = true;
-            __instance.state = MeetingHud.VoteStates.Proceeding;
+            __instance.state = MeetingHud.MeetingStates.Proceeding;
             __instance.RpcClose();
         }
 
@@ -1253,7 +1293,7 @@ internal static class MeetingHudUpdatePatch
             {
                 __instance.playerStates.DoIf(x => x.HighlightedFX.enabled, x =>
                 {
-                    PlayerControl player = Utils.GetPlayerById(x.TargetPlayerId);
+                    PlayerControl player = Utils.GetPlayerById(x.PlayerId);
 
                     if (player && player.IsAlive())
                     {
@@ -1283,11 +1323,11 @@ internal static class MeetingHudUpdatePatch
                 BufferTime = 10;
                 CustomRoles myRole = PlayerControl.LocalPlayer.GetCustomRole();
 
-                //__instance.playerStates.Where(x => (!Main.PlayerStates.TryGetValue(x.TargetPlayerId, out PlayerState ps) || ps.IsDead) && !x.AmDead).Do(x => x.SetDead(x.DidReport, true));
+                //__instance.playerStates.Where(x => (!Main.PlayerStates.TryGetValue(x.PlayerId, out PlayerState ps) || ps.IsDead) && !x.AmDead).Do(x => x.SetDead(x.DidReport, true));
 
                 switch (myRole)
                 {
-                    case CustomRoles.NiceGuesser or CustomRoles.EvilGuesser or CustomRoles.Judge or CustomRoles.Swapper or CustomRoles.Councillor or CustomRoles.Guesser when !PlayerControl.LocalPlayer.IsAlive():
+                    case CustomRoles.NiceGuesser or CustomRoles.EvilGuesser or CustomRoles.Prosecutor or CustomRoles.Swapper or CustomRoles.Councillor or CustomRoles.Guesser when !PlayerControl.LocalPlayer.IsAlive():
                         ClearShootButton(__instance, true);
                         break;
                     case CustomRoles.Nemesis when !PlayerControl.LocalPlayer.IsAlive() && !GameObject.Find("ShootButton"):
@@ -1341,6 +1381,25 @@ internal static class MeetingHudOnDestroyPatch
         {
             GameEndChecker.ShouldNotCheck = true;
             LateTask.New(() => GameEndChecker.ShouldNotCheck = false, 15f, "Re-enable GameEndChecker after meeting");
+
+            try
+            {
+                if (CheckForEndVotingPatch.CommsWasCalled || Utils.IsAnySabotageActive())
+                    foreach (PlayerControl pc in Main.CachedAlivePlayerControls())
+                        if (pc.Is(CustomRoles.Evader))
+                            pc.RpcMakeInvisible();
+            }
+            catch (Exception e) { Utils.ThrowException(e); }
+
+            try
+            {
+                if (CheckForEndVotingPatch.CommsWasCalled)
+                {
+                    CheckForEndVotingPatch.CommsWasCalled = false;
+                    ShipStatus.Instance.UpdateSystem(SystemTypes.Comms, PlayerControl.LocalPlayer, 128);
+                }
+            }
+            catch (Exception e) { Utils.ThrowException(e); }
             
             bool meetingSS = Options.UseMeetingShapeshift.GetBool();
             bool meetingSSForGuessing = Options.UseMeetingShapeshiftForGuessing.GetBool();
@@ -1356,26 +1415,31 @@ internal static class MeetingHudOnDestroyPatch
 
             Main.LastVotedPlayerInfo = null;
 
-            if (meetingSS && !AntiBlackout.SkipTasks)
+            if (!AntiBlackout.SkipTasks)
             {
-                bool restrictions = Options.GuesserNumRestrictions.GetBool();
-
-                foreach (PlayerControl pc in Main.CachedAlivePlayerControls())
+                if (Options.UseJudgeAbilityAsTrigger.GetBool())
                 {
-                    if (pc.UsesMeetingShapeshift() || (meetingSSForGuessing && !pc.IsModdedClient() && GuessManager.StartMeetingPatch.CanGuess(pc, restrictions)))
-                        pc.RpcSetRoleDesync(pc.GetRoleTypes(), pc.OwnerId);
+                    foreach (PlayerControl pc in Main.CachedAlivePlayerControls())
+                        if (pc.UsesJudgeAbilityAsTrigger())
+                            pc.RpcSetRoleDesync(pc.GetRoleTypes(), pc.OwnerId);
+                }
+                else if (meetingSS)
+                {
+                    bool restrictions = Options.GuesserNumRestrictions.GetBool();
 
-                    if (pc.IsImpostor())
-                        pc.RpcSetRoleGlobal(pc.GetRoleTypes());
+                    foreach (PlayerControl pc in Main.CachedAlivePlayerControls())
+                    {
+                        if (pc.UsesMeetingShapeshift() || meetingSSForGuessing && !pc.IsModdedClient() && GuessManager.StartMeetingPatch.CanGuess(pc, restrictions))
+                            pc.RpcSetRoleDesync(pc.GetRoleTypes(), pc.OwnerId);
+
+                        if (pc.IsImpostor())
+                            pc.RpcSetRoleGlobal(pc.GetRoleTypes());
+                    }
                 }
             }
         }
 
         if (Main.LIMap) Main.Instance.StartCoroutine(WaitForExileFinish());
-        
-        GC.Collect();
-        Resources.UnloadUnusedAssets();
-        GC.Collect();
         return;
 
         IEnumerator WaitForExileFinish()
@@ -1402,18 +1466,20 @@ internal static class MeetingHudCastVotePatch
 {
     public static readonly Dictionary<byte, (MeetingHud MeetingHud, PlayerVoteArea SourcePVA, PlayerControl SourcePC)> ShouldCancelVoteList = [];
 
-    public static bool Prefix(MeetingHud __instance, [HarmonyArgument(0)] byte srcPlayerId, [HarmonyArgument(1)] byte suspectPlayerId)
+    public static bool Prefix(MeetingHud __instance, [HarmonyArgument(0)] PlayerId srcPlayerIdStruct, [HarmonyArgument(1)] PlayerId suspectPlayerIdStruct)
     {
         if (!AmongUsClient.Instance.AmHost) return true;
 
+        byte srcPlayerId = srcPlayerIdStruct.Value;
+        byte suspectPlayerId = suspectPlayerIdStruct.Value;
         PlayerVoteArea pvaSrc = null;
         PlayerVoteArea pvaTarget = null;
         var skip = false;
 
         foreach (PlayerVoteArea t in __instance.playerStates)
         {
-            if (t.TargetPlayerId == srcPlayerId) pvaSrc = t;
-            if (t.TargetPlayerId == suspectPlayerId) pvaTarget = t;
+            if (t.PlayerId == srcPlayerId) pvaSrc = t;
+            if (t.PlayerId == suspectPlayerId) pvaTarget = t;
         }
 
         if (!pvaSrc)
@@ -1451,7 +1517,7 @@ internal static class MeetingHudCastVotePatch
 
         var voteCanceled = false;
 
-        if (!Main.DontCancelVoteList.Contains(srcPlayerId) && !skip && pcSrc.GetCustomRole().CancelsVote() && !pcSrc.UsesMeetingShapeshift() && Main.PlayerStates[srcPlayerId].Role.OnVote(pcSrc, pcTarget))
+        if (!Main.DontCancelVoteList.Contains(srcPlayerId) && !skip && pcSrc.GetCustomRole().CancelsVote() && !pcSrc.UsesMeetingShapeshift() && !pcSrc.UsesJudgeAbilityAsTrigger() && Main.PlayerStates[srcPlayerId].Role.OnVote(pcSrc, pcTarget))
         {
             ShouldCancelVoteList.TryAdd(srcPlayerId, (__instance, pvaSrc, pcSrc));
             voteCanceled = true;
@@ -1468,8 +1534,9 @@ internal static class MeetingHudCastVotePatch
         return skip || !voteCanceled; // skips and invalid votes are never canceled
     }
 
-    public static void Postfix([HarmonyArgument(0)] byte srcPlayerId)
+    public static void Postfix([HarmonyArgument(0)] PlayerId srcPlayerIdStruct)
     {
+        byte srcPlayerId = srcPlayerIdStruct.Value;
         if (!ShouldCancelVoteList.TryGetValue(srcPlayerId, out (MeetingHud MeetingHud, PlayerVoteArea SourcePVA, PlayerControl SourcePC) info)) return;
 
         try
@@ -1479,10 +1546,10 @@ internal static class MeetingHudCastVotePatch
         }
         catch { }
 
-        info.MeetingHud.RpcClearVote(info.SourcePC.OwnerId);
+        info.MeetingHud.RpcClearVote(info.SourcePVA.PlayerId);
         info.MeetingHud.SetDirtyBit(1U);
 
-        info.SourcePVA.VotedFor = byte.MaxValue;
+        info.SourcePVA.VotedForId = byte.MaxValue;
 
         ShouldCancelVoteList.Remove(srcPlayerId);
 
@@ -1490,12 +1557,23 @@ internal static class MeetingHudCastVotePatch
     }
 }
 
+[HarmonyPatch(typeof(MeetingHud), nameof(MeetingHud.ClearVote))]
+static class ClearVotePatch
+{
+    public static void Postfix(PlayerId voterIdToClear)
+    {
+        SendChatNotePatch.Voted.Remove(voterIdToClear.Value);
+    }
+}
+
 [HarmonyPatch(typeof(PlayerControl), nameof(PlayerControl.RpcSendChatNote))]
 static class SendChatNotePatch
 {
-    public static bool Prefix()
+    public static readonly HashSet<byte> Voted = [];
+    
+    public static bool Prefix(byte srcPlayerId, ChatNoteTypes noteType)
     {
-        return !Options.DisablePlayerVotedMessage.GetBool();
+        return noteType != ChatNoteTypes.DidVote || Voted.Add(srcPlayerId);
     }
 }
 
@@ -1518,7 +1596,7 @@ static class MeetingHud_Start
     public static void Postfix(MeetingHud __instance)
     {
         if (!Main.DarkThemeForMeetingUI.Value) return;
-        __instance.meetingContents.transform.FindChild("PhoneUI").FindChild("baseColor").GetComponent<SpriteRenderer>().color = new Color(0.01f, 0.01f, 0.01f);
+        __instance.meetingContents.transform.Find("PhoneUI").Find("baseColor").GetComponent<SpriteRenderer>().color = new Color(0.01f, 0.01f, 0.01f);
         __instance.Glass.color = new Color(0.7f, 0.7f, 0.7f, 0.3f);
         __instance.SkipVoteButton.GetComponent<SpriteRenderer>().color = new Color(0.4f, 0.4f, 0.4f);
 
@@ -1527,6 +1605,34 @@ static class MeetingHud_Start
             playerMaterialColors.color = new Color(0.25f, 0.25f, 0.25f);
             PlayerMaterial.SetColors(7, playerMaterialColors);
         }
+    }
+}
+
+[HarmonyPatch(typeof(MeetingHud), nameof(MeetingHud.CmdQueueOverruleVotes))]
+static class MeetingHudCmdQueueOverruleVotesPatch
+{
+    public static bool Prefix(MeetingHud __instance, [HarmonyArgument(1)] PlayerId targetPlayerId)
+    {
+        if (!AmongUsClient.Instance.AmHost) return true;
+
+        PlayerControl target = targetPlayerId.Value.GetPlayer();
+
+        if (target && PlayerControl.LocalPlayer.UsesJudgeAbilityAsTrigger() && Main.PlayerStates.TryGetValue(PlayerControl.LocalPlayer.PlayerId, out PlayerState state))
+        {
+            state.Role.OnJudge(PlayerControl.LocalPlayer, target);
+
+            if (__instance.playerStates.FindFirst(x => x.PlayerId == PlayerControl.LocalPlayer.PlayerId, out PlayerVoteArea pva))
+            {
+                pva.UnsetVote();
+                __instance.RpcClearVote(pva.PlayerId);
+                __instance.UpdateForeground();
+                pva.VotedForId = byte.MaxValue;
+            }
+                    
+            return false;
+        }
+
+        return true;
     }
 }
 
@@ -1580,30 +1686,66 @@ internal static class MeetingHudHandleRpcPatch
 {
     public static bool Prefix([HarmonyArgument(0)] byte callId, [HarmonyArgument(1)] MessageReader reader)
     {
-        if (callId == (byte)RpcCalls.CloseMeeting)
+        switch (callId)
         {
-            if (AmongUsClient.Instance.AmHost)
+            case (byte)RpcCalls.QueueOverruleVotes:
+            {
+                byte judgePlayerId, targetPlayerId;
+                {
+                    MessageReader subReader = MessageReader.Get(reader);
+                    judgePlayerId = subReader.ReadByte();
+                    targetPlayerId = subReader.ReadByte();
+                    subReader.Recycle();
+                }
+
+                PlayerControl judge = judgePlayerId.GetPlayer();
+                PlayerControl target = targetPlayerId.GetPlayer();
+
+                if (judge && target && judge.UsesJudgeAbilityAsTrigger() && Main.PlayerStates.TryGetValue(judgePlayerId, out PlayerState state))
+                {
+                    state.Role.OnJudge(judge, target);
+
+                    var meetingHud = MeetingHud.Instance;
+
+                    if (meetingHud && meetingHud.playerStates.FindFirst(x => x.PlayerId == judgePlayerId, out PlayerVoteArea pva))
+                    {
+                        pva.UnsetVote();
+                        meetingHud.RpcClearVote(pva.PlayerId);
+                        meetingHud.UpdateForeground();
+                        pva.VotedForId = byte.MaxValue;
+                    }
+                    
+                    return false;
+                }
+
+                break;
+            }
+            case (byte)RpcCalls.CloseMeeting when AmongUsClient.Instance.AmHost:
             {
                 EAC.WarnHost(4);
                 Logger.Warn("MeetingHud.HandleRpc CloseMeeting is being called, impossible to receive as host.", "MeetingHudHandleRpcPatch");
                 return false;
             }
-
-            Logger.Info("Received Close Meeting Rpc", "MeetingHudHandleRpcPatch");
-
-            if (reader.BytesRemaining > 6)
+            case (byte)RpcCalls.CloseMeeting:
             {
-                try
-                {
-                    string temp = reader.ReadString();
+                Logger.Info("Received Close Meeting Rpc", "MeetingHudHandleRpcPatch");
 
-                    if (temp.Contains("<size"))
+                if (reader.BytesRemaining > 6)
+                {
+                    try
                     {
-                        Logger.Info($"Read Name From Rpc: {temp}", "MeetingHudHandleRpcPatch");
-                        CheckForEndVotingPatch.EjectionText = temp;
+                        string temp = reader.ReadString();
+
+                        if (temp.Contains("<size"))
+                        {
+                            Logger.Info($"Read Name From Rpc: {temp}", "MeetingHudHandleRpcPatch");
+                            CheckForEndVotingPatch.EjectionText = temp;
+                        }
                     }
+                    catch { }
                 }
-                catch { }
+
+                break;
             }
         }
 

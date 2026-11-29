@@ -63,9 +63,9 @@ public static class GuessManager
     public static bool GuesserMsg(PlayerControl pc, string msg, bool isUI = false)
     {
         if (!AmongUsClient.Instance.AmHost) return false;
-        if (!GameStates.IsMeeting || MeetingHud.Instance.state is MeetingHud.VoteStates.Results or MeetingHud.VoteStates.Proceeding || !pc) return false;
+        if (!GameStates.IsMeeting || MeetingHud.Instance.state is MeetingHud.MeetingStates.Results or MeetingHud.MeetingStates.Proceeding || !pc || Starspawn.IsDayBreak) return false;
 
-        bool hasGuessingRole = pc.GetCustomRole() is CustomRoles.NiceGuesser or CustomRoles.EvilGuesser or CustomRoles.Doomsayer or CustomRoles.Judge or CustomRoles.Swapper or CustomRoles.Councillor or CustomRoles.NecroGuesser or CustomRoles.Augur;
+        bool hasGuessingRole = pc.GetCustomRole() is CustomRoles.NiceGuesser or CustomRoles.EvilGuesser or CustomRoles.Doomsayer or CustomRoles.Prosecutor or CustomRoles.Swapper or CustomRoles.Councillor or CustomRoles.NecroGuesser or CustomRoles.Augur;
         if (!hasGuessingRole && !pc.Is(CustomRoles.Guesser) && !Options.GuesserMode.GetBool()) return false;
 
         int operate; // 1: ID, 2: Guess
@@ -91,7 +91,7 @@ public static class GuessManager
                     return true;
                 }
 
-                if (!Options.CanGuessDuringDiscussionTime.GetBool() && MeetingHud.Instance && MeetingHud.Instance.state is MeetingHud.VoteStates.Discussion or MeetingHud.VoteStates.Animating && Main.RealOptionsData.GetInt(Int32OptionNames.DiscussionTime) > 0)
+                if (!Options.CanGuessDuringDiscussionTime.GetBool() && MeetingHud.Instance && MeetingHud.Instance.state is MeetingHud.MeetingStates.Discussion or MeetingHud.MeetingStates.Animating && Options.DiscussionTime.GetInt() > 0)
                 {
                     ShowMessage("GuessDuringDiscussion");
                     return true;
@@ -99,13 +99,13 @@ public static class GuessManager
 
                 if (pc.Is(CustomRoles.Decryptor) && Decryptor.GuessMode.GetValue() == 2) goto SkipCheck;
 
-                if ((pc.IsCrewmate() && !Options.CrewmatesCanGuess.GetBool()) ||
-                    (pc.IsImpostor() && !Options.ImpostorsCanGuess.GetBool()) ||
-                    (pc.Is(CustomRoleTypes.Coven) && !Options.CovenCanGuess.GetBool()) ||
-                    (pc.IsNeutralKiller() && !Options.NeutralKillersCanGuess.GetBool()) ||
-                    (pc.GetCustomRole().IsNonNK() && !Options.PassiveNeutralsCanGuess.GetBool()) ||
-                    (pc.Is(CustomRoles.Decryptor) && Decryptor.GuessMode.GetValue() == 0) ||
-                    (Options.GuesserNumRestrictions.GetBool() && !Guessers.Contains(pc.PlayerId)))
+                if (pc.IsCrewmate() && !Options.CrewmatesCanGuess.GetBool() ||
+                    pc.IsImpostor() && !Options.ImpostorsCanGuess.GetBool() ||
+                    pc.Is(CustomRoleTypes.Coven) && !Options.CovenCanGuess.GetBool() ||
+                    pc.IsNeutralKiller() && !Options.NeutralKillersCanGuess.GetBool() ||
+                    pc.GetCustomRole().IsNonNK() && !Options.PassiveNeutralsCanGuess.GetBool() ||
+                    pc.Is(CustomRoles.Decryptor) && Decryptor.GuessMode.GetValue() == 0 ||
+                    Options.GuesserNumRestrictions.GetBool() && !Guessers.Contains(pc.PlayerId))
                 {
                     if (pc.GetCustomRole() is CustomRoles.EvilGuesser or CustomRoles.NiceGuesser) goto SkipCheck;
                     if (pc.Is(CustomRoles.Guesser)) goto SkipCheck;
@@ -125,8 +125,8 @@ public static class GuessManager
                     return true;
                 }
                 
-                if ((pc.IsCrewmate() && role.IsCrewmate() && !Options.CrewCanGuessCrew.GetBool()) ||
-                    (pc.IsImpostor() && role.IsImpostor() && !Options.ImpCanGuessImp.GetBool()))
+                if (pc.IsCrewmate() && role.IsCrewmate() && !Options.CrewCanGuessCrew.GetBool() ||
+                    pc.IsImpostor() && role.IsImpostor() && !Options.ImpCanGuessImp.GetBool())
                 {
                     ShowMessage("GuessTeamMate");
                     return true;
@@ -143,7 +143,7 @@ public static class GuessManager
 
                     switch (pc.Is(CustomRoles.NecroGuesser))
                     {
-                        case true when target.IsAlive() || target.Is(CustomRoles.Gravestone) || ((Options.SeeEjectedRolesInMeeting.GetBool() || Options.CEMode.GetValue() == 2) && Main.PlayerStates[targetId].deathReason == PlayerState.DeathReason.Vote):
+                        case true when target.IsAlive() || target.Is(CustomRoles.Gravestone) || (Options.SeeEjectedRolesInMeeting.GetBool() || Options.CEMode.GetValue() == 2) && Main.PlayerStates[targetId].deathReason == PlayerState.DeathReason.Vote:
                             ShowMessage(target.IsAlive() ? "NecroGuesser.TargetAliveError" : "NecroGuesser.TargetRevealedError");
                             return true;
                         case false when !target.IsAlive():
@@ -192,7 +192,7 @@ public static class GuessManager
                         }
                     }
 
-                    bool forceAllowGuess = (hasGuessSetting && guessSetting.GetValue() == 0) || convertedGuessSetting?.GetValue() == 0 || (role is CustomRoles.LovingCrewmate or CustomRoles.LovingImpostor or CustomRoles.Lovers && Lovers.GuessAbility.GetValue() == 2);
+                    bool forceAllowGuess = hasGuessSetting && guessSetting.GetValue() == 0 || convertedGuessSetting?.GetValue() == 0 || role is CustomRoles.LovingCrewmate or CustomRoles.LovingImpostor or CustomRoles.Lovers && Lovers.GuessAbility.GetValue() == 2;
 
                     if (role == CustomRoles.Lovers && Lovers.GuessAbility.GetValue() == 0)
                     {
@@ -238,10 +238,10 @@ public static class GuessManager
                             }
 
                             if ((
-                                    (target.IsImpostor() && !Doomsayer.DCanGuessImpostors.GetBool()) ||
-                                    (target.IsCrewmate() && !Doomsayer.DCanGuessCrewmates.GetBool()) ||
-                                    ((role.IsNeutral() || target.IsNeutralKiller()) && !Doomsayer.DCanGuessNeutrals.GetBool()) ||
-                                    (role.IsCoven() && !Doomsayer.DCanGuessCoven.GetBool()))
+                                    target.IsImpostor() && !Doomsayer.DCanGuessImpostors.GetBool() ||
+                                    target.IsCrewmate() && !Doomsayer.DCanGuessCrewmates.GetBool() ||
+                                    (role.IsNeutral() || target.IsNeutralKiller()) && !Doomsayer.DCanGuessNeutrals.GetBool() ||
+                                    role.IsCoven() && !Doomsayer.DCanGuessCoven.GetBool())
                                 && !forceAllowGuess)
                             {
                                 ShowMessage("GuessNotAllowed");
@@ -294,7 +294,7 @@ public static class GuessManager
                         case CustomRoles.Specter:
                             ShowMessage("GuessPhantom");
                             return true;
-                        case CustomRoles.Snitch when pc.IsSnitchTarget() && target.GetTaskState().RemainingTasksCount <= Snitch.RemainingTasksToBeFound:
+                        case CustomRoles.Snitch when target.Is(CustomRoles.Snitch) && pc.IsSnitchTarget() && target.GetTaskState().RemainingTasksCount <= Snitch.RemainingTasksToBeFound:
                             ShowMessage("EGGuessSnitchTaskDone");
                             return true;
                         case CustomRoles.Merchant when Merchant.IsBribedKiller(pc, target):
@@ -319,6 +319,7 @@ public static class GuessManager
                         case CustomRoles.Ankylosaurus:
                             ShowMessage("GuessAnkylosaurus");
                             return true;
+                        case CustomRoles.Evader:
                         case CustomRoles.Tree:
                         case CustomRoles.Car:
                         case CustomRoles.DonutDelivery when DonutDelivery.IsUnguessable(pc, target):
@@ -412,10 +413,10 @@ public static class GuessManager
                         // Guesser Mode Can/Can't Guess Addons
                         if (Options.GuesserMode.GetBool() && !Options.CanGuessAddons.GetBool())
                         {
-                            if ((Options.ImpostorsCanGuess.GetBool() && pc.Is(CustomRoleTypes.Impostor) && !(pc.GetCustomRole() == CustomRoles.EvilGuesser || pc.Is(CustomRoles.Guesser))) ||
-                                (Options.CrewmatesCanGuess.GetBool() && pc.Is(CustomRoleTypes.Crewmate) && !(pc.GetCustomRole() == CustomRoles.NiceGuesser || pc.Is(CustomRoles.Guesser))) ||
-                                (Options.CovenCanGuess.GetBool() && pc.Is(CustomRoleTypes.Coven) && !(pc.GetCustomRole() == CustomRoles.Augur || pc.Is(CustomRoles.Guesser))) ||
-                                ((Options.NeutralKillersCanGuess.GetBool() || Options.PassiveNeutralsCanGuess.GetBool()) && pc.Is(CustomRoleTypes.Neutral) && !(pc.GetCustomRole() is CustomRoles.Ritualist or CustomRoles.Doomsayer || pc.Is(CustomRoles.Guesser))))
+                            if (Options.ImpostorsCanGuess.GetBool() && pc.Is(CustomRoleTypes.Impostor) && !(pc.GetCustomRole() == CustomRoles.EvilGuesser || pc.Is(CustomRoles.Guesser)) ||
+                                Options.CrewmatesCanGuess.GetBool() && pc.Is(CustomRoleTypes.Crewmate) && !(pc.GetCustomRole() == CustomRoles.NiceGuesser || pc.Is(CustomRoles.Guesser)) ||
+                                Options.CovenCanGuess.GetBool() && pc.Is(CustomRoleTypes.Coven) && !(pc.GetCustomRole() == CustomRoles.Augur || pc.Is(CustomRoles.Guesser)) ||
+                                (Options.NeutralKillersCanGuess.GetBool() || Options.PassiveNeutralsCanGuess.GetBool()) && pc.Is(CustomRoleTypes.Neutral) && !(pc.GetCustomRole() is CustomRoles.Ritualist or CustomRoles.Doomsayer || pc.Is(CustomRoles.Guesser)))
                             {
                                 ShowMessage("GuessAdtRole");
                                 return true;
@@ -610,21 +611,21 @@ public static class GuessManager
 
             foreach (PlayerVoteArea playerVoteArea in meetingHud.playerStates)
             {
-                if (playerVoteArea.VotedFor != pc.PlayerId) continue;
+                if (playerVoteArea.VotedForId != pc.PlayerId) continue;
 
                 playerVoteArea.UnsetVote();
                 meetingHud.SetDirtyBit(1U);
 
-                PlayerControl voteAreaPlayer = Utils.GetPlayerById(playerVoteArea.TargetPlayerId);
+                PlayerControl voteAreaPlayer = Utils.GetPlayerById(playerVoteArea.PlayerId);
                 if (!voteAreaPlayer) continue;
 
                 if (!voteAreaPlayer.AmOwner)
                 {
-                    meetingHud.RpcClearVote(voteAreaPlayer.OwnerId);
+                    meetingHud.RpcClearVote(playerVoteArea.PlayerId);
                     meetingHud.SetDirtyBit(1U);
                 }
                 else
-                    meetingHud.ClearVote();
+                    meetingHud.ClearVote(playerVoteArea.PlayerId, true);
             }
 
             MessageWriter writer = AmongUsClient.Instance.StartRpcImmediately(PlayerControl.LocalPlayer.NetId, (byte)CustomRPC.GuessKill, SendOption.Reliable);
@@ -654,7 +655,7 @@ public static class GuessManager
             meetingHud.SetForegroundForDead();
         }
 
-        PlayerVoteArea voteArea = MeetingHud.Instance.playerStates.First(x => x.TargetPlayerId == pc.PlayerId);
+        PlayerVoteArea voteArea = meetingHud.playerStates.First(x => x.PlayerId == pc.PlayerId);
 
         if (voteArea.DidVote)
         {
@@ -663,7 +664,7 @@ public static class GuessManager
             if (AmongUsClient.Instance.AmHost)
             {
                 meetingHud.SetDirtyBit(1U);
-                meetingHud.RpcClearVote(pc.OwnerId);
+                meetingHud.RpcClearVote(voteArea.PlayerId);
                 meetingHud.SetDirtyBit(1U);
             }
         }
@@ -684,14 +685,12 @@ public static class GuessManager
 
             foreach (PlayerVoteArea playerVoteArea in meetingHud.playerStates)
             {
-                if (playerVoteArea.VotedFor != pc.PlayerId) continue;
+                if (playerVoteArea.VotedForId != pc.PlayerId) continue;
 
                 playerVoteArea.UnsetVote();
 
-                PlayerControl voteAreaPlayer = Utils.GetPlayerById(playerVoteArea.TargetPlayerId);
-                if (!voteAreaPlayer.AmOwner) continue;
-
-                meetingHud.ClearVote();
+                PlayerControl voteAreaPlayer = Utils.GetPlayerById(playerVoteArea.PlayerId);
+                meetingHud.ClearVote(playerVoteArea.PlayerId, voteAreaPlayer.AmOwner);
             }
         }
         catch (Exception e) { Utils.ThrowException(e); }
@@ -740,13 +739,13 @@ public static class GuessManager
     {
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
 
             if (!pc) continue;
 
             bool skip = PlayerControl.LocalPlayer.Is(CustomRoles.NecroGuesser) switch
             {
-                true => pc.IsAlive() || pc.Is(CustomRoles.Gravestone) || (Options.SeeEjectedRolesInMeeting.GetBool() && Main.PlayerStates[pva.TargetPlayerId].deathReason == PlayerState.DeathReason.Vote),
+                true => pc.IsAlive() || pc.Is(CustomRoles.Gravestone) || Options.SeeEjectedRolesInMeeting.GetBool() && Main.PlayerStates[pva.PlayerId].deathReason == PlayerState.DeathReason.Vote,
                 false => !pc.IsAlive()
             };
 
@@ -761,7 +760,7 @@ public static class GuessManager
             var button = targetBox.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
             PlayerVoteArea pva1 = pva;
-            button.OnClick.AddListener((Action)(() => GuesserOnClick(pva1.TargetPlayerId, __instance)));
+            button.OnClick.AddListener(() => GuesserOnClick(pva1.PlayerId, __instance));
         }
     }
 
@@ -799,7 +798,7 @@ public static class GuessManager
     public static void GuesserOnClick(byte playerId, MeetingHud __instance, bool specificRoleChoosing = false)
     {
         PlayerControl pc = Utils.GetPlayerById(playerId);
-        if (!pc || !pc.IsAlive() || GuesserUI || MeetingHud.Instance.state is MeetingHud.VoteStates.Results or MeetingHud.VoteStates.Proceeding || Starspawn.IsDayBreak) return;
+        if (!pc || !pc.IsAlive() || GuesserUI || MeetingHud.Instance.state is MeetingHud.MeetingStates.Results or MeetingHud.MeetingStates.Proceeding || Starspawn.IsDayBreak) return;
 
         try
         {
@@ -814,19 +813,19 @@ public static class GuessManager
             GuesserUI = container.gameObject;
 
             List<int> i = [0, 0, 0, 0, 0];
-            Transform buttonTemplate = __instance.playerStates[0].transform.FindChild("votePlayerBase");
-            Transform maskTemplate = __instance.playerStates[0].transform.FindChild("MaskArea");
+            Transform buttonTemplate = __instance.playerStates[0].transform.Find("votePlayerBase");
+            Transform maskTemplate = __instance.playerStates[0].transform.Find("MaskArea");
             Transform smallButtonTemplate = __instance.playerStates[0].Buttons.transform.Find("CancelButton");
             TextTemplate.enabled = true;
-            Transform roleTextMeeting = TextTemplate.transform.FindChild("RoleTextMeeting");
+            Transform roleTextMeeting = TextTemplate.transform.Find("RoleTextMeeting");
             if (roleTextMeeting) Object.Destroy(roleTextMeeting.gameObject);
-            Transform deathReasonTextMeeting = TextTemplate.transform.FindChild("DeathReasonTextMeeting");
+            Transform deathReasonTextMeeting = TextTemplate.transform.Find("DeathReasonTextMeeting");
             if (deathReasonTextMeeting) Object.Destroy(deathReasonTextMeeting.gameObject);
 
             Transform exitButtonParent = new GameObject().transform;
             exitButtonParent.SetParent(container);
             Transform exitButton = Object.Instantiate(buttonTemplate, exitButtonParent);
-            exitButton.FindChild("ControllerHighlight").gameObject.SetActive(false);
+            exitButton.Find("ControllerHighlight").gameObject.SetActive(false);
             Transform exitButtonMask = Object.Instantiate(maskTemplate, exitButtonParent);
             exitButtonMask.transform.localScale = new Vector3(2.88f, 0.8f, 1f);
             exitButtonMask.transform.localPosition = new Vector3(0f, 0f, 1f);
@@ -836,11 +835,11 @@ public static class GuessManager
             exitButtonParent.transform.SetAsFirstSibling();
             var passiveButton = exitButton.GetComponent<PassiveButton>();
             passiveButton.OnClick.RemoveAllListeners();
-            passiveButton.OnClick.AddListener((Action)(() =>
+            passiveButton.OnClick.AddListener(() =>
             {
                 __instance.playerStates.ToList().ForEach(x => x.gameObject.SetActive(true));
                 Object.Destroy(container.gameObject);
-            }));
+            });
 
 
             List<Transform> buttons = [];
@@ -873,13 +872,13 @@ public static class GuessManager
                 Transform teambuttonParent = new GameObject().transform;
                 teambuttonParent.SetParent(container);
                 Transform teambutton = Object.Instantiate(buttonTemplate, teambuttonParent);
-                teambutton.FindChild("ControllerHighlight").gameObject.SetActive(false);
+                teambutton.Find("ControllerHighlight").gameObject.SetActive(false);
                 Object.Instantiate(maskTemplate, teambuttonParent);
                 TextMeshPro teamlabel = Object.Instantiate(TextTemplate, teambutton);
                 var spriteRenderer = teambutton.GetComponent<SpriteRenderer>();
                 spriteRenderer.sprite = CustomButton.Get("GuessPlate");
                 RoleSelectButtons.Add((CustomRoleTypes)index, spriteRenderer);
-                teambuttonParent.localPosition = new(-3.10f + (tabCount++ * 1.47f), 2.225f, -200);
+                teambuttonParent.localPosition = new(-3.10f + tabCount++ * 1.47f, 2.225f, -200);
                 teambuttonParent.localScale = new(0.53f, 0.53f, 1f);
 
                 teamlabel.color = (CustomRoleTypes)index switch
@@ -906,11 +905,11 @@ public static class GuessManager
                 {
                     var passiveButton = teambutton.GetComponent<PassiveButton>();
                     passiveButton.OnClick.RemoveAllListeners();
-                    passiveButton.OnClick.AddListener((Action)(() =>
+                    passiveButton.OnClick.AddListener(() =>
                     {
                         GuesserSelectRole(type);
                         ReloadPage();
-                    }));
+                    });
                 }
             }
 
@@ -921,12 +920,12 @@ public static class GuessManager
 
                 if (RoleButtons.TryGetValue(CurrentTeamType, out List<Transform> roleButtons))
                 {
-                    if ((roleButtons.Count / MaxOneScreenRole) + (roleButtons.Count % MaxOneScreenRole != 0 ? 1 : 0) < Page)
+                    if (roleButtons.Count / MaxOneScreenRole + (roleButtons.Count % MaxOneScreenRole != 0 ? 1 : 0) < Page)
                     {
                         Page -= 1;
                         PageButtons[1].color = new(1, 1, 1, 0.1f);
                     }
-                    else if ((roleButtons.Count / MaxOneScreenRole) + (roleButtons.Count % MaxOneScreenRole != 0 ? 1 : 0) < Page + 1)
+                    else if (roleButtons.Count / MaxOneScreenRole + (roleButtons.Count % MaxOneScreenRole != 0 ? 1 : 0) < Page + 1)
                         PageButtons[1].color = new(1, 1, 1, 0.1f);
                 }
 
@@ -941,12 +940,12 @@ public static class GuessManager
 
             static void CreatePage(bool isNext, MeetingHud __instance, Transform container)
             {
-                Transform buttonTemplate = __instance.playerStates[0].transform.FindChild("votePlayerBase");
-                Transform maskTemplate = __instance.playerStates[0].transform.FindChild("MaskArea");
+                Transform buttonTemplate = __instance.playerStates[0].transform.Find("votePlayerBase");
+                Transform maskTemplate = __instance.playerStates[0].transform.Find("MaskArea");
                 Transform pagebuttonParent = new GameObject().transform;
                 pagebuttonParent.SetParent(container);
                 Transform pagebutton = Object.Instantiate(buttonTemplate, pagebuttonParent);
-                pagebutton.FindChild("ControllerHighlight").gameObject.SetActive(false);
+                pagebutton.Find("ControllerHighlight").gameObject.SetActive(false);
                 Object.Instantiate(maskTemplate, pagebuttonParent);
                 TextMeshPro pagelabel = Object.Instantiate(TextTemplate, pagebutton);
                 pagebutton.GetComponent<SpriteRenderer>().sprite = CustomButton.Get("GuessPlateKPD");
@@ -961,7 +960,7 @@ public static class GuessManager
                 if (!isNext && Page <= 1) pagebutton.GetComponent<SpriteRenderer>().color = new(1, 1, 1, 0.1f);
                 var passiveButton = pagebutton.GetComponent<PassiveButton>();
                 passiveButton.OnClick.RemoveAllListeners();
-                passiveButton.OnClick.AddListener((Action)ClickEvent);
+                passiveButton.OnClick.AddListener(ClickEvent);
                 PageButtons.Add(pagebutton.GetComponent<SpriteRenderer>());
                 return;
 
@@ -996,7 +995,7 @@ public static class GuessManager
                 Transform buttonParent = new GameObject().transform;
                 buttonParent.SetParent(container);
                 Transform button = Object.Instantiate(buttonTemplate, buttonParent);
-                button.FindChild("ControllerHighlight").gameObject.SetActive(false);
+                button.Find("ControllerHighlight").gameObject.SetActive(false);
                 Object.Instantiate(maskTemplate, buttonParent);
                 TextMeshPro label = Object.Instantiate(TextTemplate, button);
 
@@ -1009,7 +1008,7 @@ public static class GuessManager
                 buttons.Add(button);
                 int row = i[customRoleTypesInt] / 5;
                 int col = i[customRoleTypesInt] % 5;
-                buttonParent.localPosition = new Vector3(-3.47f + (1.75f * col), 1.5f - (0.45f * row), -200f);
+                buttonParent.localPosition = new Vector3(-3.47f + 1.75f * col, 1.5f - 0.45f * row, -200f);
                 buttonParent.localScale = new Vector3(0.55f, 0.55f, 1f);
                 label.text = GetString(role.ToString());
                 label.color = Utils.GetRoleColor(role);
@@ -1023,7 +1022,7 @@ public static class GuessManager
 
                 if (PlayerControl.LocalPlayer.IsAlive())
                 {
-                    component.OnClick.AddListener((Action)(() =>
+                    component.OnClick.AddListener(() =>
                     {
                         if (selectedButton != button)
                         {
@@ -1032,7 +1031,7 @@ public static class GuessManager
                         }
                         else
                         {
-                            if (MeetingHud.Instance.state is MeetingHud.VoteStates.Results or MeetingHud.VoteStates.Proceeding || !PlayerControl.LocalPlayer.IsAlive()) return;
+                            if (MeetingHud.Instance.state is MeetingHud.MeetingStates.Results or MeetingHud.MeetingStates.Proceeding || !PlayerControl.LocalPlayer.IsAlive()) return;
 
                             Logger.Msg($"Click: {pc.GetNameWithRole()} => {role}", "Guesser UI");
 
@@ -1055,7 +1054,7 @@ public static class GuessManager
                             Object.Destroy(container.gameObject);
                             TextTemplate.enabled = false;
                         }
-                    }));
+                    });
                 }
 
                 i[customRoleTypesInt]++;
@@ -1407,7 +1406,7 @@ public static class GuessManager
             {
                 IEnumerable<string> choices = CurrentState switch
                 {
-                    State.TeamSelection => Enum.GetNames<CustomRoleTypes>(),
+                    State.TeamSelection => EnumHelper.GetNames<CustomRoleTypes>(),
                     State.FirstLetterSelection => BuildLetterGroups(ShownRoles.Select(x => GetString(x.ToString())).OrderBy(x => x)),
                     State.RoleSelection => CurrentRoles.Select(x => x.ToString()),
                     _ => []
@@ -1634,7 +1633,7 @@ public static class GuessManager
 
                     p++;
                     // safeguard: if p grows beyond the longest role length, break to avoid infinite loop
-                    int maxTextElements = tooBigRoles.Max(rr => StringInfo.ParseCombiningCharacters(rr).Length);
+                    int maxTextElements = Enumerable.Max(tooBigRoles, rr => StringInfo.ParseCombiningCharacters(rr).Length);
 
                     if (p > maxTextElements)
                     {

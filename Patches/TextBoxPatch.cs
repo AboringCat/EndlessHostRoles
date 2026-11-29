@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using AmongUs.Data;
@@ -16,46 +16,25 @@ public static class TextBoxPatch
     private static TextMeshPro AdditionalInfoText;
 
     public static bool IsInvalidCommand;
-    
-    private static int CurrentCharPos;
-    public static bool Pasting;
 
-    // from https://github.com/scp222thj/MalumMenu/blob/main/src/Patches/TextBoxTMPPatches.cs
-    // Well I guess cheat menus sometimes have useful code too....
+
     [HarmonyPatch(typeof(TextBoxTMP), nameof(TextBoxTMP.IsCharAllowed))]
     [HarmonyPrefix]
-    public static bool AllowAllCharacters(TextBoxTMP __instance, ref bool __result)
+    // Use the character provided by IsCharAllowed directly.
+    // Tracking a separate character position desyncs when the caret is moved.
+    public static bool ValidateChatCharacter([HarmonyArgument(0)] char c, ref bool __result)
     {
-        string compositionString = Input.compositionString;
-        if (compositionString.Length > 0)
+        // Do not interfere with IME composition input.
+        if (!string.IsNullOrEmpty(Input.compositionString))
         {
             __result = true;
             return false;
         }
 
-        var input = Pasting ? GUIUtility.systemCopyBuffer.Trim() : Input.inputString;
-        Pasting = false;
-
-        if (input.Length == 0)
-        {
-            __result = true;
-            return false;
-        }
-
-        string currentText = __instance.text ?? string.Empty;
-        int caretPos = Mathf.Clamp(__instance.caretPos, 0, currentText.Length);
-        string text = currentText.Insert(caretPos, input);
-        CurrentCharPos = Mathf.Clamp(CurrentCharPos, 0, text.Length - 1);
-        char currentChar = text[CurrentCharPos];
-
-        if (CurrentCharPos >= text.Length - 1) CurrentCharPos = 0;
-        else CurrentCharPos++;
-
-        __result = currentChar is not ('\b' or '\r' or '[');
+        __result = c is not ('\b' or '\r' or '[');
         return false;
     }
 
-    
     [HarmonyPatch(typeof(TextBoxTMP), nameof(TextBoxTMP.SetText))]
     [HarmonyPostfix]
     public static void ShowCommandHelp(TextBoxTMP __instance)
@@ -79,6 +58,7 @@ public static class TextBoxPatch
             {
                 Destroy();
                 IsInvalidCommand = false;
+                ResetTextColor(__instance);
                 return;
             }
 
@@ -90,11 +70,11 @@ public static class TextBoxPatch
 
             foreach (Command cmd in Command.AllCommands)
             {
-                string[] commandForms = english ? [.. cmd.CommandForms.TakeWhile(x => x.All(char.IsAscii))] : cmd.CommandForms;
+                string[] commandForms = english ? [.. cmd.CommandForms.TakeWhile(x => x.All(CharHelpers.IsAscii))] : cmd.CommandForms;
 
                 foreach (string form in commandForms)
                 {
-                    if (english && !form.All(char.IsAscii)) continue;
+                    if (english && !form.All(CharHelpers.IsAscii)) continue;
 
                     string check = "/" + form;
                     if (check.Length < inputCheck.Length) continue;
@@ -144,9 +124,7 @@ public static class TextBoxPatch
             if (IsInvalidCommand)
             {
                 IsInvalidCommand = false;
-                Color textColor = Main.DarkTheme.Value ? Color.white : Color.black;
-                __instance.compoText.Color(textColor);
-                __instance.outputText.color = textColor;
+                ResetTextColor(__instance);
             }
 
             HudManager hud = HudManager.Instance;
@@ -190,7 +168,7 @@ public static class TextBoxPatch
             }
 
             string inputForm = input.TrimStart('/');
-            string text = "/" + (startsWithCmd ? "cmd " : string.Empty) + (exactMatch ? inputForm : command.CommandForms.TakeWhile(x => x.All(char.IsAscii) && x.StartsWith(inputForm)).MaxBy(x => x.Length));
+            string text = "/" + (startsWithCmd ? "cmd " : string.Empty) + (exactMatch ? inputForm : command.CommandForms.TakeWhile(x => x.All(CharHelpers.IsAscii) && x.StartsWith(inputForm)).MaxBy(x => x.Length));
             var info = $"<b>{command.Description}</b>";
 
             if (!command.CanUseCommand(PlayerControl.LocalPlayer))
@@ -236,7 +214,7 @@ public static class TextBoxPatch
                     if (additionalInfo.Length == 0 && argName.Replace('[', '{').Replace(']', '}') is "{id}" or "{id1}" or "{id2}")
                     {
                         Dictionary<byte, string> allIds = Main.EnumeratePlayerControls().ToDictionary(x => x.PlayerId, x => x.PlayerId.ColoredPlayerName());
-                        additionalInfo = $"<b><u>{Translator.GetString("PlayerIdList").TrimEnd(' ')}</u></b>\n{string.Join('\n', allIds.Select(x => $"<b>{x.Key}</b> \uffeb <b>{x.Value}</b>"))}";
+                        additionalInfo = $"<b><u>{Translator.GetString("PlayerIdList").TrimEnd(' ')}</u></b>\n{allIds.Join('\n', x => $"<b>{x.Key}</b> \uffeb <b>{x.Value}</b>")}";
                         // OptionShower.CurrentPage = 0;
                     }
 
@@ -278,7 +256,7 @@ public static class TextBoxPatch
                             : argName switch
                             {
                                 "{id}" or "{id1}" or "{id2}" => $" ({byte.Parse(arg).ColoredPlayerName()})",
-                                "{ids}" => $" ({string.Join(", ", arg.Split(',').Select(x => byte.Parse(x).ColoredPlayerName()))})",
+                                "{ids}" => $" ({arg.Split(',').Join(", ", x => byte.Parse(x).ColoredPlayerName())})",
                                 "{role}" or "{addon}" or "[role]" when ChatCommands.GetRoleByName(arg, out CustomRoles role) => $" ({role.ToColoredString()})",
                                 "{color}" when ColorUtility.TryParseHtmlString($"#{arg}", out Color color) => $" ({Utils.ColorString(color, "COLOR")})",
                                 _ => string.Empty
@@ -316,6 +294,17 @@ public static class TextBoxPatch
                 if (showLobbyCode) AdditionalInfoText.text = $"\n\n{Translator.GetString("LobbyCode")}:\n<size=250%><b>{GameCode.IntToGameName(AmongUsClient.Instance.GameId)}</b></size>";
             }
         }
+    }
+
+    private static void ResetTextColor(TextBoxTMP __instance)
+    {
+#if IL2CPP
+        Color textColor = Color.black;
+#else
+        Color textColor = Main.DarkTheme.Value ? Color.white : Color.black;
+#endif
+        __instance.compoText.Color(textColor);
+        __instance.outputText.color = textColor;
     }
 
     public static void OnTabPress(ChatController __instance)

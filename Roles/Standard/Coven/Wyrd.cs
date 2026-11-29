@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using AmongUs.GameOptions;
 using EHR.Modules;
@@ -37,7 +36,7 @@ public class Wyrd : CovenBase
     public HashSet<byte> MarkedPlayers;
     private byte WyrdID;
 
-    private static readonly Action[] AllAction = Enum.GetValues<Action>();
+    private static readonly Action[] AllAction = EnumHelper.GetValues<Action>();
     private readonly StringBuilder Suffix = new();
 
     protected override NecronomiconReceivePriorities NecronomiconReceivePriority => NecronomiconReceivePriorities.Random;
@@ -211,7 +210,7 @@ public class Wyrd : CovenBase
 
             if (!seerIsWyrd)
             {
-                var join = string.Join(", ", AllAction.Where(x => ActionSuicideSettings[x]).Select(x => Translator.GetString($"Wyrd.Suffix.SuicideWarningOnAction.{x}")));
+                var join = AllAction.Where(x => ActionSuicideSettings[x]).Join(", ", x => Translator.GetString($"Wyrd.Suffix.SuicideWarningOnAction.{x}"));
                 Suffix.AppendFormat(Translator.GetString("Wyrd.Suffix.SuicideWarnings"), join);
             }
         }

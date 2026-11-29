@@ -1,4 +1,3 @@
-using System;
 using AmongUs.GameOptions;
 using EHR.Modules;
 using Hazel;
@@ -57,11 +56,11 @@ public class Retributionist : RoleBase
 
     public override void AfterMeetingTasks()
     {
-        if (RetributionistPC == null || !RetributionistPC.IsAlive() || CanUseKillButton(RetributionistPC)) return;
+        if (!RetributionistPC || !RetributionistPC.IsAlive() || CanUseKillButton(RetributionistPC)) return;
 
         PlayerControl campTarget = Camping.GetPlayer();
 
-        if (ResetCampedPlayerAfterEveryMeeting.GetBool() || campTarget == null || !campTarget.IsAlive())
+        if (ResetCampedPlayerAfterEveryMeeting.GetBool() || !campTarget || !campTarget.IsAlive())
         {
             Notified = false;
             Camping = byte.MaxValue;
@@ -104,10 +103,17 @@ public class Retributionist : RoleBase
         }
     }
 
+    public override bool OnJudge(PlayerControl pc, PlayerControl target)
+    {
+        if (Starspawn.IsDayBreak) return false;
+        var command = $"/retribute {target.PlayerId}";
+        ChatCommands.RetributeCommand(pc, command, command.Split(' '));
+        return true;
+    }
+
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        var command = $"/retribute {target.PlayerId}";
-        ChatCommands.RetributeCommand(shapeshifter, command, command.Split(' '));
+        OnJudge(shapeshifter, target);
     }
 
     public void ReceiveRPC(MessageReader reader)
@@ -133,7 +139,7 @@ public class Retributionist : RoleBase
     {
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
             if (!pc || !pc.IsAlive()) continue;
 
             GameObject template = pva.Buttons.transform.Find("CancelButton").gameObject;
@@ -144,7 +150,7 @@ public class Retributionist : RoleBase
             renderer.sprite = Utils.LoadSprite("EHR.Resources.Images.Skills.MeetingKillButton.png", 140f);
             var button = targetBox.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
-            button.OnClick.AddListener((Action)(() => RetributionistOnClick(pva.TargetPlayerId)));
+            button.OnClick.AddListener(() => RetributionistOnClick(pva.PlayerId));
         }
     }
 

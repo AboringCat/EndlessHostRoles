@@ -118,7 +118,7 @@ public static class Camouflage
 
     public static bool CheckCamouflage()
     {
-        if (!AmongUsClient.Instance.AmHost || (!Options.CommsCamouflage.GetBool() && !Camouflager.On)) return false;
+        if (!AmongUsClient.Instance.AmHost || !Options.CommsCamouflage.GetBool() && !Camouflager.On) return false;
 
         bool oldIsCamouflage = IsCamouflage;
 
@@ -142,6 +142,8 @@ public static class Camouflage
 
     private static IEnumerator UpdateCamouflageStatusAsync()
     {
+        bool camouflage = IsCamouflage;
+        
         foreach (PlayerControl pc in Main.EnumeratePlayerControls())
         {
             if (pc.inVent || pc.walkingToVent || pc.onLadder || pc.inMovingPlat)
@@ -153,15 +155,20 @@ public static class Camouflage
             RpcSetSkin(pc);
 
             yield return new WaitForSecondsRealtime(0.1f);
+            
+            if (camouflage != IsCamouflage) yield break;
         }
 
         yield return new WaitForSecondsRealtime(0.5f);
+        
+        if (camouflage != IsCamouflage) yield break;
+        
         yield return Utils.NotifyEveryoneAsync();
     }
 
     public static void RpcSetSkin(PlayerControl target, bool forceRevert = false, bool revertToDefault = false, bool gameEnd = false, bool revive = false, bool notCommsOrCamo = false, CustomRpcSender sender = null)
     {
-        if (!AmongUsClient.Instance.AmHost || (!Options.CommsCamouflage.GetBool() && !Camouflager.On && !revive && !notCommsOrCamo) || !target || (BlockCamouflage && !forceRevert && !revertToDefault && !gameEnd && !revive && !notCommsOrCamo)) return;
+        if (!AmongUsClient.Instance.AmHost || !Options.CommsCamouflage.GetBool() && !Camouflager.On && !revive && !notCommsOrCamo || !target || BlockCamouflage && !forceRevert && !revertToDefault && !gameEnd && !revive && !notCommsOrCamo) return;
 
         Logger.Info($"New outfit for {target.GetNameWithRole()}", "Camouflage.RpcSetSkin");
 
@@ -202,14 +209,14 @@ public static class Camouflage
         {
             var killer = target.GetRealKiller();
 
-            if (Options.AnonymousBodies.GetBool() || target.Is(CustomRoles.Hidden) || (killer && killer.Is(CustomRoles.Concealer)))
+            if (Options.AnonymousBodies.GetBool() || target.Is(CustomRoles.Hidden) || killer && killer.Is(CustomRoles.Concealer))
                 newOutfit = new NetworkedPlayerInfo.PlayerOutfit().Set(Translator.GetString("Dead"), 15, "", "", "", "", "");
             else if (Options.RemovePetsAtDeadPlayers.GetBool())
                 newOutfit.PetId = string.Empty;
         }
 
         // if the current Outfit is the same, return
-        if (newOutfit.Compare(target.Data.DefaultOutfit))
+        if (IsCamouflage && newOutfit.Compare(target.Data.DefaultOutfit))
         {
             Logger.Info("Outfit is the same, returning", "Camouflage.RpcSetSkin");
             return;

@@ -31,14 +31,14 @@ namespace EHR
 
         private int SnapToSendFrameCount;
         
-        private bool IsPooled;
+        protected bool IsPooled;
 
         public void RpcChangeSprite(string sprite)
         {
             if (!AmongUsClient.Instance.AmHost) return;
             if (this is not NaturalDisaster nd || !nd.SpawnTimer.IsRunning) Logger.Info($" Change Custom Net Object {GetType().Name} (ID {Id}) sprite", "CNO.RpcChangeSprite");
 
-            bool notImportant = this is BedWarsItemGenerator || (this is NaturalDisaster n && n.SpawnTimer.Elapsed.TotalSeconds < n.TotalWarningTime - 1 && Options.CurrentGameMode != CustomGameMode.NaturalDisasters && GameStates.CurrentServerType == GameStates.ServerType.Vanilla);
+            bool notImportant = this is BedWarsItemGenerator || this is NaturalDisaster n && n.SpawnTimer.Elapsed.TotalSeconds < n.TotalWarningTime - 1 && Options.CurrentGameMode != CustomGameMode.NaturalDisasters && GameStates.CurrentServerType == GameStates.ServerType.Vanilla;
             SendOption channel = notImportant ? SendOption.None : SendOption.Reliable;
             
             DataFlagRateLimiter.Enqueue(() =>
@@ -207,7 +207,7 @@ namespace EHR
 
             if (player.AmOwner)
             {
-                LateTask.New(() => playerControl.transform.FindChild("Names").FindChild("NameText_TMP").gameObject.SetActive(false), 0.1f);
+                LateTask.New(() => playerControl.transform.Find("Names").Find("NameText_TMP").gameObject.SetActive(false), 0.1f);
                 playerControl.Visible = false;
                 return false;
             }
@@ -349,8 +349,8 @@ namespace EHR
                 if (PlayerControl.AllPlayerControls.Contains(playerControl))
                     PlayerControl.AllPlayerControls.Remove(playerControl);
 
-                playerControl.cosmetics.currentBodySprite.BodySprite.color = Color.clear;
-                playerControl.cosmetics.colorBlindText.color = Color.clear;
+                try { playerControl.cosmetics.currentBodySprite.BodySprite.color = Color.clear; } catch { }
+                try { playerControl.cosmetics.colorBlindText.color = Color.clear; } catch { }
                 Position = position;
                 Sprite = sprite;
                 ++MaxId;
@@ -612,8 +612,7 @@ namespace EHR
 
         public override void OnMeeting()
         {
-            if (Abyssbringer.ShouldDespawnCNOOnMeeting) Despawn();
-            else base.OnMeeting();
+            Despawn();
         }
 
         protected override bool ConstantlyChangesPosition => Abyssbringer.BlackHoleMovesTowardsNearestPlayer.GetBool();
@@ -695,7 +694,7 @@ namespace EHR
             CreateNetObject(warning, position);
         }
 
-        protected override bool ConstantlyChangesPosition => !SpawnTimer.IsRunning && DisasterName is "Tsunami" or "Tornado";
+        protected override bool ConstantlyChangesPosition => !SpawnTimer.IsRunning && DisasterName is "Tsunami" or "Tornado" && !IsPooled;
 
         public SystemTypes? Room { get; }
         public string DisasterName { get; }
@@ -703,7 +702,7 @@ namespace EHR
         public int TotalWarningTime { get; }
         private string DisasterSprite { get; }
         
-        private int TimeInt => (int)(SpawnTimer.Elapsed.TotalSeconds);
+        private int TimeInt => (int)SpawnTimer.Elapsed.TotalSeconds;
         private int PreviousTimeInt { get; set; }
         private string DisasterNameTranslated { get; }
 

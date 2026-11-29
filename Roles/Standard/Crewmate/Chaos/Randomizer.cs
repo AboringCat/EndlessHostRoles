@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using AmongUs.GameOptions;
 using EHR.Modules;
 using EHR.Modules.Extensions;
 using Hazel;
@@ -260,7 +259,7 @@ internal static class EffectExtenstions
                             if (pc.PlayerId == randomizer.PlayerId) break;
 
                             pc.RpcSetCustomRole(pc.GetCustomRole().GetErasedRole());
-                            pc.SyncSettings();
+                            pc.MarkDirtySettings();
                             NotifyAboutRNG(pc);
                         }
 
@@ -271,7 +270,7 @@ internal static class EffectExtenstions
                             {
                                 RevertSpeedChangesForPlayer(pc, false);
                                 AddEffectForPlayer(pc, effect);
-                                Main.AllPlayerSpeed[pc.PlayerId] = -Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                                Main.AllPlayerSpeed[pc.PlayerId] = -Options.PlayerSpeed.GetFloat();
                                 NotifyAboutRNG(pc);
                             }
 
@@ -332,17 +331,17 @@ internal static class EffectExtenstions
 
                         break;
                     case Effect.AllDoorsOpen:
-                        try { DoorsReset.OpenAllDoors(); }
+                        try { DoorsReset.SetDoors(DoorsReset.ResetMode.AllOpen); }
                         catch { }
 
                         break;
                     case Effect.AllDoorsClose:
-                        try { DoorsReset.CloseAllDoors(); }
+                        try { DoorsReset.SetDoors(DoorsReset.ResetMode.AllClosed); }
                         catch { }
 
                         break;
                     case Effect.SetDoorsRandomly:
-                        try { DoorsReset.OpenOrCloseAllDoorsRandomly(); }
+                        try { DoorsReset.SetDoors(DoorsReset.ResetMode.RandomByDoor); }
                         catch { }
 
                         break;
@@ -482,7 +481,7 @@ internal class Randomizer : RoleBase
 
     private static string RNGString => CustomRoles.Randomizer.ColoredTextByRole(Translator.GetString("RNGHasSpoken"));
 
-    public static float RandomFloat => IRandom.Instance.Next(0, 5) + (IRandom.Instance.Next(0, 10) / 10f);
+    public static float RandomFloat => IRandom.Instance.Next(0, 5) + IRandom.Instance.Next(0, 10) / 10f;
 
     public override bool IsEnable => Exists;
 
@@ -602,7 +601,7 @@ internal class Randomizer : RoleBase
     {
         long now = Utils.TimeStamp;
 
-        Effect[] allEffects = Enum.GetValues<Effect>();
+        Effect[] allEffects = EnumHelper.GetValues<Effect>();
         Effect effect = allEffects.RandomElement();
 
         if (effect == Effect.GhostPlayer)
@@ -624,7 +623,7 @@ internal class Randomizer : RoleBase
 
             if (CurrentEffects != null && CurrentEffects.TryGetValue(pc.PlayerId, out Dictionary<Effect, (long StartTimeStamp, int Duration)> effects) && effects.Any(x => x.Key.IsSpeedChangingEffect()))
             {
-                Main.AllPlayerSpeed[pc.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                Main.AllPlayerSpeed[pc.PlayerId] = Options.PlayerSpeed.GetFloat();
                 if (sync) pc.MarkDirtySettings();
 
                 IEnumerable<Effect> keys = effects.Keys.AsEnumerable();
@@ -659,7 +658,7 @@ internal class Randomizer : RoleBase
             RevertSpeedChangesForPlayer(pc, false);
             RevertVisionChangesForPlayer(pc, false);
 
-            Main.AllPlayerSpeed[pc.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+            Main.AllPlayerSpeed[pc.PlayerId] = Options.PlayerSpeed.GetFloat();
             pc.MarkDirtySettings();
         }
         catch (Exception e) { Logger.Exception(e, "Randomizer"); }

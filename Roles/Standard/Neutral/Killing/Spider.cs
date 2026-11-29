@@ -165,7 +165,7 @@ public class Spider : RoleBase
                     trapped.Keys.ToValidPlayers().Do(x =>
                     {
                         RPC.PlaySoundRPC(x.PlayerId, Sounds.TaskComplete);
-                        Main.AllPlayerSpeed[x.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                        Main.AllPlayerSpeed[x.PlayerId] = Options.PlayerSpeed.GetFloat();
                         x.MarkDirtySettings();
                     });
                 }, 0.2f, log: false);
@@ -189,7 +189,7 @@ public class Spider : RoleBase
 
     public override void OnReportDeadBody()
     {
-        Webs.SetAllValues([]);
+        Webs.Values.Do(x => x.Clear());
     }
 
     public static void OnAnyoneApplyGameOptions(IGameOptions opt, byte id)
@@ -230,7 +230,7 @@ public class Spider : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != SpiderId || seer.PlayerId != target.PlayerId || (seer.IsModdedClient() && !hud) || meeting) return string.Empty;
-        return string.Join('\n', Webs.Where(x => x.Value.Count > 0).Select(x => $"{LocateArrow.GetArrow(seer, x.Key)} {x.Value.Count} ({Math.Max(0, x.Value.Values.Min() - Utils.TimeStamp)}s)"));
+        if (seer.PlayerId != SpiderId || seer.PlayerId != target.PlayerId || seer.IsModdedClient() && !hud || meeting) return string.Empty;
+        return Webs.Where(x => x.Value.Count > 0).Join('\n', x => $"{LocateArrow.GetArrow(seer, x.Key)} {x.Value.Count} ({Math.Max(0, x.Value.Values.Min() - Utils.TimeStamp)}s)");
     }
 }

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using AmongUs.GameOptions;
 using EHR.Modules;
 using Hazel;
@@ -79,6 +80,11 @@ public class Auditor : RoleBase
         opt.SetFloat(FloatOptionNames.ImpostorLightMod, vision);
     }
 
+    public override void SetKillCooldown(byte id)
+    {
+        Main.AllPlayerKillCooldown[id] = Math.Min(AuditCooldown.GetFloat(), SmokebombCooldown.GetFloat());
+    }
+
     public override bool OnCheckMurder(PlayerControl killer, PlayerControl target)
     {
         switch (Mode)
@@ -100,13 +106,15 @@ public class Auditor : RoleBase
                 if (LoweredVisionPlayers.Add(target.PlayerId)) target.MarkDirtySettings();
                 LateTask.New(() =>
                 {
-                    if (target == null || !LoweredVisionPlayers.Remove(target.PlayerId) || !GameStates.IsInTask || ExileController.Instance || AntiBlackout.SkipTasks) return;
+                    if (!target || !LoweredVisionPlayers.Remove(target.PlayerId) || !GameStates.IsInTask || ExileController.Instance || AntiBlackout.SkipTasks) return;
                     target.MarkDirtySettings();
                 }, LoweredVisionDuration.GetInt());
                 killer.SetKillCooldown(SmokebombCooldown.GetFloat());
                 break;
             }
         }
+        
+        killer.RpcRemoveAbilityUse();
 
         if (RevealedPlayers.Add(target.PlayerId))
         {
@@ -170,7 +178,7 @@ public class Auditor : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != AuditorID || seer.PlayerId != target.PlayerId || (seer.IsModdedClient() && !hud) || meeting) return string.Empty;
+        if (seer.PlayerId != AuditorID || seer.PlayerId != target.PlayerId || seer.IsModdedClient() && !hud || meeting) return string.Empty;
         return string.Format(Translator.GetString($"Auditor.Suffix.{Mode}"), Translator.GetString($"OccultistActionSwitchMode.{AbilityTrigger}"));
     }
 

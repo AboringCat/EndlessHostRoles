@@ -3,9 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using AmongUs.GameOptions;
 using AmongUs.QuickChat;
+#if IL2CPP
 using BepInEx.Unity.IL2CPP.Utils.Collections;
+#endif
 using HarmonyLib;
 using Hazel;
 using InnerNet;
@@ -73,7 +74,7 @@ internal static class EAC
                         text.Contains('▌') ||
                         text.Contains('▒') ||
                         text.Contains("习近平") ||
-                        (!pc.IsModdedClient() && text.Length > 100))
+                        !pc.IsModdedClient() && text.Length > 100)
                     {
                         Report(pc, "Illegal messages");
                         Logger.Fatal($"Player [{pc.OwnerId}:{pc.GetRealName()}] sent an illegal message, which has been rejected", "EAC");
@@ -87,7 +88,7 @@ internal static class EAC
                 {
                     byte targetId = sr.ReadByte();
 
-                    if (GameStates.IsMeeting && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating && !pc.IsHost())
+                    if (GameStates.IsMeeting && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating && !pc.IsHost())
                     {
                         WarnHost();
                         Report(pc, "Report dead body in meeting");
@@ -105,7 +106,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if (GameManager.Instance.TryCast<HideAndSeekManager>())
+                    if (GameManager.Instance is HideAndSeekManager)
                     {
                         WarnHost();
                         Report(pc, "Try to Report body in Hide and Seek");
@@ -119,7 +120,7 @@ internal static class EAC
                     {
                         bool bodyExists = Object.FindObjectsOfType<DeadBody>().Any(deadBody => deadBody.ParentId == targetId);
 
-                        if (!bodyExists && targetId != pc.PlayerId && (!MeetingHud.Instance || MeetingHud.Instance.state != MeetingHud.VoteStates.Animating))
+                        if (!bodyExists && targetId != pc.PlayerId && (!MeetingHud.Instance || MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating))
                         {
                             Logger.Warn($"Player [{pc.OwnerId}:{pc.GetRealName()}] attempted to report a body that does't exist D", "EAC");
                             sr.Recycle();
@@ -283,7 +284,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if (((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance) && target != pc && !(Options.UseMeetingShapeshift.GetBool() && (GuessManager.Data.ContainsKey(pc.PlayerId) || pc.UsesMeetingShapeshift())))
+                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance) && target != pc && !(Options.UseMeetingShapeshift.GetBool() && (GuessManager.Data.ContainsKey(pc.PlayerId) || pc.UsesMeetingShapeshift())))
                     {
                         WarnHost();
                         Report(pc, "Trying to shift during meeting");
@@ -293,7 +294,7 @@ internal static class EAC
 
                     break;
                 }
-                case RpcCalls.Shapeshift when !pc.IsNonHostModdedClient():
+                case RpcCalls.Shapeshift when !pc.IsNonHostModdedClient() && pc.PlayerId < 254:
                 {
                     Report(pc, "Directly Shapeshift");
                     MessageWriter swriter = AmongUsClient.Instance.StartRpcImmediately(pc.NetId, (byte)RpcCalls.Shapeshift, SendOption.Reliable);
@@ -340,7 +341,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating && !ReportDeadBodyPatch.MeetingStarted) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating && !ReportDeadBodyPatch.MeetingStarted || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Doing task during meeting");
@@ -390,7 +391,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Trying to vanish during meeting");
@@ -412,7 +413,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Trying to appear during meeting");
@@ -444,7 +445,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "PlayAnimation Rpc during meeting");
@@ -499,7 +500,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "SetScanner Rpc during meeting");
@@ -547,7 +548,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if (GameManager.Instance.TryCast<HideAndSeekManager>())
+                    if (GameManager.Instance is HideAndSeekManager)
                     {
                         WarnHost();
                         Report(pc, "Using platform in hide n seek");
@@ -557,7 +558,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Using platform during meeting");
@@ -591,7 +592,7 @@ internal static class EAC
 
                     if (target == null) break;
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Trying to protect during meeting");
@@ -623,7 +624,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Using zipline during meeting");
@@ -655,7 +656,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(pc, "Triggering spore during meeting");
@@ -880,7 +881,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(player, "Venting during meeting");
@@ -954,7 +955,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(player, "Climbing ladder during meeting");
@@ -1010,7 +1011,7 @@ internal static class EAC
                         return true;
                     }
 
-                    if ((MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) || ExileController.Instance)
+                    if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating || ExileController.Instance)
                     {
                         WarnHost();
                         Report(player, "Petting during meeting");
@@ -1112,7 +1113,7 @@ internal static class EAC
     {
         if (player.IsModdedClient() || !AmongUsClient.Instance.AmHost) return false;
 
-        if (GameStates.IsMeeting && MeetingHud.Instance.state is MeetingHud.VoteStates.Voted or MeetingHud.VoteStates.NotVoted or MeetingHud.VoteStates.Discussion or MeetingHud.VoteStates.Proceeding)
+        if (GameStates.IsMeeting && MeetingHud.Instance.state is MeetingHud.MeetingStates.Voted or MeetingHud.MeetingStates.NotVoted or MeetingHud.MeetingStates.Discussion or MeetingHud.MeetingStates.Proceeding)
         {
             WarnHost();
             Report(player, "Bad Sabotage D : In Meeting");
@@ -1203,7 +1204,7 @@ internal static class CheckInvalidMovementPatch
 
     public static void Postfix(PlayerControl __instance)
     {
-        if (!AmongUsClient.Instance.AmHost || !GameStates.IsInTask || ExileController.Instance || !Options.EnableMovementChecking.GetBool() || Main.HasJustStarted || !Main.IntroDestroyed || MeetingStates.FirstMeeting || Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod) >= 1.9f || AmongUsClient.Instance.Ping >= 300 || Options.CurrentGameMode == CustomGameMode.NaturalDisasters || Utils.GetRegionName() is not ("EU" or "NA" or "AS") || !__instance || __instance.PlayerId >= 254 || !__instance.IsAlive() || __instance.inVent) return;
+        if (!AmongUsClient.Instance.AmHost || !GameStates.IsInTask || ExileController.Instance || !Options.EnableMovementChecking.GetBool() || Main.HasJustStarted || !Main.IntroDestroyed || MeetingStates.FirstMeeting || Options.PlayerSpeed.GetFloat() >= 1.9f || AmongUsClient.Instance.Ping >= 300 || Options.CurrentGameMode == CustomGameMode.NaturalDisasters || Utils.GetRegionName() is not ("EU" or "NA" or "AS") || !__instance || __instance.PlayerId >= 254 || !__instance.IsAlive() || __instance.inVent) return;
 
         Vector2 pos = __instance.Pos();
         long now = Utils.TimeStamp;
@@ -1260,12 +1261,26 @@ internal static class GameDataHandlerPatch
         return !OperatingSystem.IsAndroid();
     }
     
+#if IL2CPP
+    private static Il2CppSystem.Collections.IEnumerator EmptyCoroutine()
+    {
+        return DummyCoroutine().WrapToIl2Cpp();
+    }
+
+    private static IEnumerator DummyCoroutine()
+    {
+        yield break;
+    }
+    
+    public static bool Prefix(InnerNetClient __instance, MessageReader reader, int msgNum, ref Il2CppSystem.Collections.IEnumerator __result)
+#else
     private static IEnumerator EmptyCoroutine() // fixes errors if we return false
     {
         yield break;
     }
 
-    public static bool Prefix(InnerNetClient __instance, MessageReader reader, int msgNum, ref Il2CppSystem.Collections.IEnumerator __result)
+    public static bool Prefix(InnerNetClient __instance, MessageReader reader, int msgNum, ref IEnumerator __result)
+#endif
     {
         var tag = (GameDataTag)reader.Tag;
 
@@ -1279,9 +1294,9 @@ internal static class GameDataHandlerPatch
                 {
                     if (obj.AmOwner)
                     {
-                        Logger.Warn($"Received DataFlag for object {netId.ToString()} {obj.name} that we own.", "GameDataHandlerPatch");
-                        EAC.WarnHost();
-                        __result = EmptyCoroutine().WrapToIl2Cpp();
+                        //Logger.Warn($"Received DataFlag for object {netId.ToString()} {obj.name} that we own.", "GameDataHandlerPatch");
+                        //EAC.WarnHost();
+                        __result = EmptyCoroutine();
                         return false;
                     }
 
@@ -1291,7 +1306,7 @@ internal static class GameDataHandlerPatch
                         {
                             Logger.Warn($"Received DataFlag for MeetingHud {netId.ToString()} that we own.", "GameDataHandlerPatch");
                             EAC.WarnHost();
-                            __result = EmptyCoroutine().WrapToIl2Cpp();
+                            __result = EmptyCoroutine();
                             return false;
                         }
 
@@ -1299,7 +1314,7 @@ internal static class GameDataHandlerPatch
                         {
                             Logger.Warn($"Received DataFlag for VoteBanSystem {netId.ToString()} that we own.", "GameDataHandlerPatch");
                             EAC.WarnHost();
-                            __result = EmptyCoroutine().WrapToIl2Cpp();
+                            __result = EmptyCoroutine();
                             return false;
                         }
 
@@ -1307,7 +1322,7 @@ internal static class GameDataHandlerPatch
                         {
                             Logger.Warn($"Received DataFlag for NetworkedPlayerInfo {netId.ToString()} that we own.", "GameDataHandlerPatch");
                             EAC.WarnHost();
-                            __result = EmptyCoroutine().WrapToIl2Cpp();
+                            __result = EmptyCoroutine();
                             return false;
                         }
                     }
@@ -1332,7 +1347,7 @@ internal static class GameDataHandlerPatch
                 if (client == null)
                 {
                     Logger.Warn($"Received SceneChangeFlag for unknown client {clientId}.", "GameDataHandlerPatch");
-                    __result = EmptyCoroutine().WrapToIl2Cpp();
+                    __result = EmptyCoroutine();
                     return false;
                 }
 
@@ -1340,7 +1355,7 @@ internal static class GameDataHandlerPatch
                 {
                     Logger.Warn($"Client {client.PlayerName} ({client.Id}) tried to send SceneChangeFlag with null scene.", "GameDataHandlerPatch");
                     EAC.WarnHost();
-                    __result = EmptyCoroutine().WrapToIl2Cpp();
+                    __result = EmptyCoroutine();
                     return false;
                 }
 
@@ -1351,14 +1366,14 @@ internal static class GameDataHandlerPatch
 
                     if (GameStates.IsOnlineGame && AmongUsClient.Instance.AmHost) Utils.ErrorEnd("SceneChange Tutorial Hack");
 
-                    __result = EmptyCoroutine().WrapToIl2Cpp();
+                    __result = EmptyCoroutine();
                     return false;
                 }
 
                 if (GameStates.IsInGame)
                 {
                     Logger.Warn($"Client {client.PlayerName} ({client.Id}) tried to send SceneChangeFlag during mid of game.", "GameDataHandlerPatch");
-                    __result = EmptyCoroutine().WrapToIl2Cpp();
+                    __result = EmptyCoroutine();
                     return false;
                 }
 
@@ -1374,7 +1389,7 @@ internal static class GameDataHandlerPatch
                 {
                     Logger.Warn($"Received ReadyFlag for unknown client {clientId}.", "GameDataHandlerPatch");
                     EAC.WarnHost();
-                    __result = EmptyCoroutine().WrapToIl2Cpp();
+                    __result = EmptyCoroutine();
                     return false;
                 }
 
@@ -1384,7 +1399,7 @@ internal static class GameDataHandlerPatch
                     {
                         Logger.Warn($"Received ReadyFlag while game is started from {clientId}.", "GameDataHandlerPatch");
                         EAC.WarnHost();
-                        __result = EmptyCoroutine().WrapToIl2Cpp();
+                        __result = EmptyCoroutine();
                         return false;
                     }
                 }

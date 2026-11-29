@@ -235,7 +235,8 @@ internal static class RPCHandlerPatch
         [RpcCalls.CheckSpore] = 5,
         [RpcCalls.CheckShapeshift] = 25,
         [RpcCalls.CheckVanish] = 25,
-        [RpcCalls.CheckAppear] = 25
+        [RpcCalls.CheckAppear] = 25,
+        [RpcCalls.QueueOverruleVotes] = 3
     };
 
     public static void WhiteListFromRateLimitUntil(byte id, long timestamp)
@@ -262,7 +263,7 @@ internal static class RPCHandlerPatch
 
     private static bool CheckRateLimit(PlayerControl __instance, RpcCalls rpcType)
     {
-        if (!AmongUsClient.Instance.AmHost || __instance.AmOwner || (__instance.IsModdedClient() && rpcType == RpcCalls.SendChat)) return true;
+        if (!AmongUsClient.Instance.AmHost || __instance.AmOwner || __instance.IsModdedClient() && rpcType == RpcCalls.SendChat) return true;
         
         if (NumRPCsThisSecond.TryAdd(__instance.PlayerId, [])) LateTask.New(() => NumRPCsThisSecond.Remove(__instance.PlayerId), 1f, log: false);
         Dictionary<RpcCalls, int> calls = NumRPCsThisSecond[__instance.PlayerId];
@@ -607,7 +608,7 @@ internal static class RPCHandlerPatch
 
                     if (cno)
                     {
-                        cno.transform.FindChild("Names").FindChild("NameText_TMP").gameObject.SetActive(active);
+                        cno.transform.Find("Names").Find("NameText_TMP").gameObject.SetActive(active);
                         cno.Collider.enabled = false;
                     }
 
@@ -1102,7 +1103,7 @@ internal static class RPCHandlerPatch
                 }
                 case CustomRPC.Judge:
                 {
-                    Judge.ReceiveRPC(reader, __instance);
+                    Prosecutor.ReceiveRPC(reader, __instance);
                     break;
                 }
                 case CustomRPC.MeetingKill:
@@ -1452,7 +1453,7 @@ internal static class RPC
 
         SendOption sendOption = SendOption.Reliable;
 
-        if (GameStates.CurrentServerType == GameStates.ServerType.Vanilla && Options.CurrentGameMode != CustomGameMode.Standard)
+        if (GameStates.CurrentServerType == GameStates.ServerType.Vanilla)
             sendOption = SendOption.None;
 
         MessageWriter writer = AmongUsClient.Instance.StartRpcImmediately(PlayerControl.LocalPlayer.NetId, (byte)CustomRPC.PlaySound, sendOption);

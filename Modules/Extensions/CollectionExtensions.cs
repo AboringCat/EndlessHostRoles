@@ -35,11 +35,6 @@ public static class CollectionExtensions
 
             return defaultValue;
         }
-        
-        // foreach will only throw System.InvalidOperationException: collection was modified; enumeration operation may not execute.
-        // if the number of elements inside the dictionary changes.
-        // If Count stays the same for the entire iteration, it can be safely enumerated without ToList or ToArray.
-        // Changing values does NOT modify the collection!
 
         /// <summary>
         ///     Sets the value for all existing keys in a dictionary to a specific value
@@ -47,7 +42,11 @@ public static class CollectionExtensions
         /// <param name="value"></param>
         public void SetAllValues(TValue value)
         {
+#if IL2CPP
             foreach (TKey key in dictionary.Keys)
+#else
+            foreach (TKey key in dictionary.Keys.ToArray())
+#endif
                 dictionary[key] = value;
         }
 
@@ -57,7 +56,11 @@ public static class CollectionExtensions
         /// <param name="adjust">The function to adjust the values with</param>
         public void AdjustAllValues(Func<TValue, TValue> adjust)
         {
+#if IL2CPP
             foreach (TKey key in dictionary.Keys)
+#else
+            foreach (TKey key in dictionary.Keys.ToArray())
+#endif
                 dictionary[key] = adjust(dictionary[key]);
         }
 
@@ -188,30 +191,6 @@ public static class CollectionExtensions
             }
 
             return (list1, list2);
-        }
-
-        /// <summary>
-        ///     Splits a collection into two integers based on a predicate
-        /// </summary>
-        /// <param name="predicate">The predicate to split the collection by</param>
-        /// <returns>
-        ///     A tuple containing two integers: one that is the number of elements that satisfy the predicate, and one that is the number of elements that
-        ///     do not
-        /// </returns>
-        public (int TrueCount, int FalseCount) SplitCount(Func<T, bool> predicate)
-        {
-            var int1 = 0;
-            var int2 = 0;
-
-            foreach (T element in collection)
-            {
-                if (predicate(element))
-                    int1++;
-                else
-                    int2++;
-            }
-
-            return (int1, int2);
         }
 
         /// <summary>
@@ -346,6 +325,51 @@ public static class CollectionExtensions
 
             return list;
         }
+
+        public string Join(string separator, Func<T, string> selector)
+        {
+            separator ??= string.Empty;
+            selector ??= x => x.ToString();
+
+            using IEnumerator<T> enumerator = collection.GetEnumerator();
+
+            if (!enumerator.MoveNext())
+                return string.Empty;
+
+            StringBuilder sb = new();
+
+            sb.Append(selector(enumerator.Current));
+
+            while (enumerator.MoveNext())
+            {
+                sb.Append(separator);
+                sb.Append(selector(enumerator.Current));
+            }
+
+            return sb.ToString();
+        }
+
+        public string Join(char separator, Func<T, string> selector)
+        {
+            selector ??= x => x.ToString();
+
+            using IEnumerator<T> enumerator = collection.GetEnumerator();
+
+            if (!enumerator.MoveNext())
+                return string.Empty;
+
+            StringBuilder sb = new();
+
+            sb.Append(selector(enumerator.Current));
+
+            while (enumerator.MoveNext())
+            {
+                sb.Append(separator);
+                sb.Append(selector(enumerator.Current));
+            }
+
+            return sb.ToString();
+        }
     }
 
     /// <param name="collection">The collection</param>
@@ -387,6 +411,72 @@ public static class CollectionExtensions
         {
             if (collection.Count == 0) return default(T);
             return collection[IRandom.Instance.Next(collection.Count)];
+        }
+
+        public string Join(string separator, Func<T, string> selector)
+        {
+            separator ??= string.Empty;
+            selector ??= x => x.ToString();
+
+            int count = collection.Count;
+
+            if (count == 0)
+                return string.Empty;
+
+            StringBuilder sb = new();
+            sb.Append(selector(collection[0]));
+
+            for (int i = 1; i < count; i++)
+            {
+                sb.Append(separator);
+                sb.Append(selector(collection[i]));
+            }
+
+            return sb.ToString();
+        }
+
+        public string Join(char separator, Func<T, string> selector)
+        {
+            selector ??= x => x.ToString();
+
+            int count = collection.Count;
+
+            if (count == 0)
+                return string.Empty;
+
+            StringBuilder sb = new();
+            sb.Append(selector(collection[0]));
+
+            for (int i = 1; i < count; i++)
+            {
+                sb.Append(separator);
+                sb.Append(selector(collection[i]));
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        ///     Splits a collection into two integers based on a predicate
+        /// </summary>
+        /// <param name="predicate">The predicate to split the collection by</param>
+        /// <returns>
+        ///     A tuple containing two integers: one that is the number of elements that satisfy the predicate, and one that is the number of elements that do not
+        /// </returns>
+        public (int TrueCount, int FalseCount) SplitCount(Func<T, bool> predicate)
+        {
+            var int1 = 0;
+            var int2 = 0;
+
+            for (var i = 0; i < collection.Count; i++)
+            {
+                if (predicate(collection[i]))
+                    int1++;
+                else
+                    int2++;
+            }
+
+            return (int1, int2);
         }
     }
 

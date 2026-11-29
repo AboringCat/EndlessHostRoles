@@ -134,7 +134,7 @@ public static class HudSpritePatch
                             newAbilityButton = CustomButton.Get("Kill");
                             break;
                         }
-                        case CustomRoles.Judge:
+                        case CustomRoles.Prosecutor:
                         {
                             newAbilityButton = CustomButton.Get("JudgeIcon");
                             break;
@@ -172,7 +172,8 @@ public static class HudSpritePatch
                     }
                     goto Skip;
                 }
-                else return;
+
+                return;
             }
 
             bool usesPetInsteadOfKill = player.UsesPetInsteadOfKill();
@@ -570,6 +571,7 @@ public static class HudSpritePatch
                 }
                 case CustomRoles.Transporter when player.GetRoleTypes() == RoleTypes.Shapeshifter:
                 case CustomRoles.Swapster:
+                case CustomRoles.Transposer:
                 {
                     newAbilityButton = CustomButton.Get("Transport");
                     break;

@@ -134,7 +134,7 @@ public class Jackal : RoleBase
 
     public override bool CanUseSabotage(PlayerControl pc)
     {
-        return base.CanUseSabotage(pc) || (CanSabotage.GetBool() && pc.IsAlive());
+        return base.CanUseSabotage(pc) || CanSabotage.GetBool() && pc.IsAlive();
     }
 
     public override void SetButtonTexts(HudManager hud, byte id)
@@ -208,21 +208,27 @@ public class Jackal : RoleBase
             PlayerControl sk = SidekickId.GetPlayer();
             if (!sk || !sk.Is(CustomRoles.Sidekick)) return;
 
-            sk.RpcSetCustomRole(CustomRoles.Jackal);
-            if (!PromotedSKCanRecruit.GetBool()) sk.SetAbilityUseLimit(0);
+            GameEndChecker.ShouldNotCheck = true;
+            try
+            {
+                sk.RpcSetCustomRole(CustomRoles.Jackal);
+                if (!PromotedSKCanRecruit.GetBool()) sk.SetAbilityUseLimit(0);
+            }
+            finally { GameEndChecker.ShouldNotCheck = false; }
         }
         catch (Exception e) { Utils.ThrowException(e); }
     }
 
     public static void OnAnyoneDead()
     {
-        Instances.ForEach(x =>
+        for (var index = Instances.Count - 1; index >= 0; index--)
         {
-            var pc = x.JackalId.GetPlayer();
-            if (!pc || pc.IsAlive()) return;
-            
-            x.PromoteSidekick();
-        });
+            Jackal instance = Instances[index];
+            var pc = instance.JackalId.GetPlayer();
+            if (pc && pc.IsAlive()) return;
+
+            instance.PromoteSidekick();
+        }
     }
 }
 
@@ -267,7 +273,7 @@ public class Sidekick : RoleBase
 
     public override bool CanUseSabotage(PlayerControl pc)
     {
-        return base.CanUseSabotage(pc) || (Jackal.CanSabotageSK.GetBool() && pc.IsAlive());
+        return base.CanUseSabotage(pc) || Jackal.CanSabotageSK.GetBool() && pc.IsAlive();
     }
 
     public override void SetButtonTexts(HudManager __instance, byte id)

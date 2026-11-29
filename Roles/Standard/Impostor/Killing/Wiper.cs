@@ -129,7 +129,7 @@ public class Wiper : RoleBase
         PlainShipRoom room = pc.GetPlainShipRoom();
         if (IsInvalidRoom(room)) return;
 
-        Main.EnumerateAlivePlayerControls().Without(pc).DoIf(x => x.IsInRoom(room) && pc.RpcCheckAndMurder(x, true), x => x.Suicide(PlayerState.DeathReason.WipedOut, pc));
+        Main.EnumerateAlivePlayerControls().Without(pc).DoIf(x => (!x.IsImpostor() || KillOtherImpostors.GetBool()) && x.IsInRoom(room) && pc.RpcCheckAndMurder(x, true), x => x.Suicide(PlayerState.DeathReason.WipedOut, pc));
     }
 
     public override void OnFixedUpdate(PlayerControl pc)
@@ -147,7 +147,7 @@ public class Wiper : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != WiperID || seer.PlayerId != target.PlayerId || (seer.IsModdedClient() && !hud) || meeting) return string.Empty;
+        if (seer.PlayerId != WiperID || seer.PlayerId != target.PlayerId || seer.IsModdedClient() && !hud || meeting) return string.Empty;
 
         if (Utils.IsAnySabotageActive())
             return Utils.ColorString(Color.red, Translator.GetString("Wiper.CannotUseAbilityDuringSabotage"));

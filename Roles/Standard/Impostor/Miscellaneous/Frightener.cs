@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using EHR.Modules;
 using Hazel;
 
@@ -53,8 +52,12 @@ public class Frightener : RoleBase
 
     public override bool OnShapeshift(PlayerControl shapeshifter, PlayerControl target, bool shapeshifting)
     {
-        if (shapeshifting && AlarmedPlayers.Add(target.PlayerId))
+        if (!shapeshifting) return true;
+        
+        if (shapeshifter.GetAbilityUseLimit() >= 1f && AlarmedPlayers.Add(target.PlayerId))
         {
+            shapeshifter.RpcRemoveAbilityUse(notify: false);
+            
             LateTask.New(() =>
             {
                 AlarmedPlayers.Remove(target.PlayerId);
@@ -94,7 +97,7 @@ public class Frightener : RoleBase
 
     public override string GetSuffix(PlayerControl seer, PlayerControl target, bool hud = false, bool meeting = false)
     {
-        if (seer.PlayerId != FrightenerId || seer.PlayerId != target.PlayerId || (seer.IsModdedClient() && !hud) || meeting || AlarmedPlayers.Count == 0) return string.Empty;
-        return string.Format(Translator.GetString("Frightener.Suffix"), string.Join(", ", AlarmedPlayers.Select(x => x.ColoredPlayerName())));
+        if (seer.PlayerId != FrightenerId || seer.PlayerId != target.PlayerId || seer.IsModdedClient() && !hud || meeting || AlarmedPlayers.Count == 0) return string.Empty;
+        return string.Format(Translator.GetString("Frightener.Suffix"), AlarmedPlayers.Join(", ", x => x.ColoredPlayerName()));
     }
 }

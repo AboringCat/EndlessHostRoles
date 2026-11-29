@@ -677,7 +677,7 @@ public static class RoomRush
 
     public static int GetSurvivalTime(byte id)
     {
-        if (!Main.PlayerStates.TryGetValue(id, out PlayerState state) || ChatCommands.Spectators.Contains(id) || (id == 0 && Main.GM.Value) || state.deathReason == PlayerState.DeathReason.Disconnected) return -1;
+        if (!Main.PlayerStates.TryGetValue(id, out PlayerState state) || ChatCommands.Spectators.Contains(id) || id == 0 && Main.GM.Value || state.deathReason == PlayerState.DeathReason.Disconnected) return -1;
 
         if (!state.IsDead) return 0;
 
@@ -846,7 +846,7 @@ public static class RoomRush
 
         DonePlayers.Clear();
         RoomGoal = AllRooms.Without(previous).RandomElement();
-        float speed = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+        float speed = Options.PlayerSpeed.GetFloat();
         int time;
         
         if (RawTimeNeeded.TryGetValue(map, out Dictionary<(SystemTypes, SystemTypes), int> rawTimes))
@@ -870,6 +870,8 @@ public static class RoomRush
                 case MapNames.Airship:
                     time += previous switch
                     {
+                        SystemTypes.MeetingRoom => 5,
+                        SystemTypes.Electrical => 4,
                         SystemTypes.Engine => 3,
                         SystemTypes.MainHall => 2,
                         _ => 0
@@ -899,7 +901,7 @@ public static class RoomRush
 
         if (WinByPointsInsteadOfDeaths.GetBool())
         {
-            Logger.Info($"Points: {string.Join(", ", Points.Select(x => $"{Main.AllPlayerNames[x.Key]}: {x.Value}"))}", "RoomRush");
+            Logger.Info($"Points: {Points.Join(", ", x => $"{Main.AllPlayerNames[x.Key]}: {x.Value}")}", "RoomRush");
 
             if (Utils.DoRPC)
             {

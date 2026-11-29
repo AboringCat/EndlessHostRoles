@@ -74,10 +74,10 @@ public static class BedWars
     private static OptionItem AllBedsBrokenAfterTimeOption;
 
     private static readonly StringBuilder HudText = new();
-    private static readonly BedWarsTeam[] AllBedWarsTeam = Enum.GetValues<BedWarsTeam>();
-    private static readonly Item[] Selections = Enum.GetValues<Item>();
-    private static readonly ItemCategory[] Categories = Enum.GetValues<ItemCategory>()[1..];
-    private static readonly Upgrade[] AllUpgrade = Enum.GetValues<Upgrade>();
+    private static readonly BedWarsTeam[] AllBedWarsTeam = EnumHelper.GetValues<BedWarsTeam>();
+    private static readonly Item[] Selections = EnumHelper.GetValues<Item>();
+    private static readonly ItemCategory[] Categories = EnumHelper.GetValues<ItemCategory>()[1..];
+    private static readonly Upgrade[] AllUpgrade = EnumHelper.GetValues<Upgrade>();
     public static (UnityEngine.Color Color, string Team) WinnerData = (Color.white, "No one wins");
 
     public static void SetupCustomOption()
@@ -290,7 +290,7 @@ public static class BedWars
         {
             WinnerData = (team.GetColor(), team.GetName() + Translator.GetString("Win"));
             CustomWinnerHolder.WinnerIds = Data.Where(x => x.Value.Team == team).Select(x => x.Key).ToHashSet();
-            Logger.Info($"Winners: {team.GetName()} - {string.Join(", ", CustomWinnerHolder.WinnerIds.Select(id => Main.AllPlayerNames.GetValueOrDefault(id, string.Empty)))}", "BedWars");
+            Logger.Info($"Winners: {team.GetName()} - {CustomWinnerHolder.WinnerIds.Join(", ", id => Main.AllPlayerNames.GetValueOrDefault(id, string.Empty))}", "BedWars");
             SendRPC();
             return true;
         }
@@ -380,7 +380,7 @@ public static class BedWars
 
     public static void Initialize()
     {
-        GracePeriodEnd = Utils.TimeStamp + 60;
+        GracePeriodEnd = Utils.TimeStamp + 1000;
 
         Data = [];
         InShop = [];
@@ -438,7 +438,8 @@ public static class BedWars
             Logger.Error("Cannot start BedWars game due to invalid game state.", "BedWars");
             yield break;
         }
-        
+
+        bool vanilla = GameStates.CurrentServerType == GameStates.ServerType.Vanilla;
         Stopwatch stopwatch = Stopwatch.StartNew();
 
         // Assign players to teams
@@ -453,11 +454,11 @@ public static class BedWars
             .Flatten()
             .ToDictionary(x => x.Key, x => x.Value);
 
-        yield return WaitFrameIfNecessary();
+        yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
 
         Main.AllAlivePlayerControlsToList.SetChatVisible(true);
 
-        yield return WaitFrameIfNecessary();
+        yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
 
         MapNames map = Main.CurrentMap;
         Dictionary<BedWarsTeam, Base> bases = Bases[map];
@@ -518,12 +519,12 @@ public static class BedWars
 
             Data[pc.PlayerId] = data;
 
-            yield return WaitFrameIfNecessary();
+            yield return vanilla ? new WaitForSeconds(0.6f) : WaitFrameIfNecessary();
         }
         
         sender.SendMessage(dispose: PlayerControl.AllPlayerControls.Count <= 1);
 
-        yield return WaitFrameIfNecessary();
+        yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
 
         if (GameStates.IsEnded || !GameStates.InGame || GameStates.IsLobby)
         {
@@ -550,14 +551,14 @@ public static class BedWars
             if (bed != null) AllNetObjects[team] = new(bed, new(itemShop), new(upgradeShop));
             rooms.Add(Utils.ColorString(team.GetColor(), Translator.GetString(room)));
 
-            yield return WaitFrameIfNecessary();
+            yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
         }
 
-        yield return WaitFrameIfNecessary();
+        yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
 
         players.NotifyPlayers($"{rooms[0]}\n{string.Join(" | ", rooms.Skip(1))}", 20f, setName: false);
 
-        yield return WaitFrameIfNecessary();
+        yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
 
         foreach ((Item item, List<Vector2> positions) in ItemGeneratorPositions[map])
         {
@@ -578,7 +579,7 @@ public static class BedWars
                 if (generator != null) ItemGenerators.Add(generator);
             });
 
-            yield return WaitFrameIfNecessary();
+            yield return vanilla ? new WaitForSeconds(2f) : WaitFrameIfNecessary();
         }
 
         GracePeriodEnd = Utils.TimeStamp + GracePeriod;
@@ -660,7 +661,7 @@ public static class BedWars
                 {
                     PlainShipRoom room = __instance.GetPlainShipRoom();
 
-                    bool allowed = (room && data.Base.Room == room.RoomId) || (Main.CurrentMap, data.Base.Room) switch
+                    bool allowed = room && data.Base.Room == room.RoomId || (Main.CurrentMap, data.Base.Room) switch
                     {
                         (MapNames.Skeld, SystemTypes.Nav) => pos.x > 13f,
                         (MapNames.Dleks, SystemTypes.Nav) => pos.x < -13f,
@@ -669,7 +670,7 @@ public static class BedWars
                         (MapNames.MiraHQ, SystemTypes.Balcony) => pos.y < 2f,
                         (MapNames.Polus, SystemTypes.LifeSupp) => room && room.RoomId == SystemTypes.BoilerRoom,
                         (MapNames.Airship, SystemTypes.CargoBay) => room && room.RoomId == SystemTypes.Ventilation,
-                        (MapNames.Airship, SystemTypes.MeetingRoom) => (room && room.RoomId == SystemTypes.GapRoom) || __instance.inMovingPlat || __instance.onLadder || __instance.MyPhysics.Animations.IsPlayingAnyLadderAnimation(),
+                        (MapNames.Airship, SystemTypes.MeetingRoom) => room && room.RoomId == SystemTypes.GapRoom || __instance.inMovingPlat || __instance.onLadder || __instance.MyPhysics.Animations.IsPlayingAnyLadderAnimation(),
                         (MapNames.Fungle, SystemTypes.Kitchen) => room && room.RoomId == SystemTypes.FishingDock,
                         (MapNames.Fungle, SystemTypes.Comms) => pos is { y: > 8f, x: > 19f },
                         (MapNames.Fungle, SystemTypes.Jungle) => pos is { x: > 10f, y: < -11f },
@@ -748,7 +749,7 @@ public static class BedWars
                             if (GameStates.IsEnded || !GameStates.InGame || GameStates.IsLobby || !enemy) return;
                             RPC.PlaySoundRPC(enemy.PlayerId, Sounds.TaskComplete);
                             Trapped.Remove(enemy.PlayerId);
-                            Main.AllPlayerSpeed[enemy.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                            Main.AllPlayerSpeed[enemy.PlayerId] = Options.PlayerSpeed.GetFloat();
                             enemy.MarkDirtySettings();
                         }, TrapEffectDuration);
 
@@ -1661,7 +1662,7 @@ public static class BedWars
                             LateTask.New(() =>
                             {
                                 if (GameStates.IsEnded || !GameStates.InGame || GameStates.IsLobby) return;
-                                Main.AllPlayerSpeed[pc.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                                Main.AllPlayerSpeed[pc.PlayerId] = Options.PlayerSpeed.GetFloat();
                                 pc.MarkDirtySettings();
                             }, SpeedPotionDuration);
                             break;
@@ -1844,7 +1845,7 @@ public static class BedWars
                     {
                         lastNotify = Utils.TimeStamp;
                         var left = (int)Math.Ceiling(timer / totalTime * progressDisplayParts);
-                        string progress = Utils.ColorString(layerDisplay.Color, $"{new('\u25a0', progressDisplayParts - left)}{new('\u25a1', left)}");
+                        string progress = Utils.ColorString(layerDisplay.Color, $"{new string('\u25a0', progressDisplayParts - left)}{new string('\u25a1', left)}");
                         string newStr = string.Format(Translator.GetString("Bedwars.BedStatus.Breaking"), layerName, progress);
                         if (newStr != str) pc.Notify(newStr, 100f, true);
                     }

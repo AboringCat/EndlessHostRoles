@@ -24,10 +24,10 @@ internal class Phantasm : IGhostRole
 
             taskState.HasTasks = true;
             taskState.CompletedTasksCount = 0;
-            taskState.AllTasksCount = Utils.TotalTaskCountForReset - Main.RealOptionsData.GetInt(Int32OptionNames.NumCommonTasks);
+            taskState.AllTasksCount = Utils.TotalTaskCountForReset;
 
             pc.RpcResetTasks();
-            pc.SyncSettings();
+            pc.MarkDirtySettings();
             Utils.NotifyRoles(SpecifySeer: pc, SpecifyTarget: pc);
         }, 1f, "Phantasm Assign");
     }

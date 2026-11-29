@@ -1,5 +1,4 @@
-﻿using System;
-using TMPro;
+﻿using TMPro;
 using UnityEngine;
 
 namespace EHR.Roles;
@@ -36,10 +35,17 @@ public class Exorcist : RoleBase
         playerId.SetAbilityUseLimit(AbilityUseLimit.GetFloat());
     }
 
+    public override bool OnJudge(PlayerControl pc, PlayerControl target)
+    {
+        if (Starspawn.IsDayBreak) return false;
+        const string command = "/exo";
+        ChatCommands.ExoCommand(pc, command, command.Split(' '));
+        return true;
+    }
+
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        const string command = "/exo";
-        ChatCommands.ExoCommand(shapeshifter, command, command.Split(' '));
+        OnJudge(shapeshifter, target);
     }
 
     private static void ExorcistOnClick(GameObject exorcistButton)
@@ -77,7 +83,7 @@ public class Exorcist : RoleBase
         Text_TMP.SetActive(false);
         var button = exorcistButton.GetComponent<PassiveButton>();
         button.OnClick.RemoveAllListeners();
-        button.OnClick.AddListener((Action)(() => ExorcistOnClick(exorcistButton)));
+        button.OnClick.AddListener(() => ExorcistOnClick(exorcistButton));
         GameObject ControllerHighlight = exorcistButton.transform.Find("ControllerHighlight").gameObject;
         ControllerHighlight.transform.localScale = new(0.5f, 2f, 0.5f);
     }

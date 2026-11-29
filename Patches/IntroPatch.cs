@@ -1,18 +1,19 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using AmongUs.GameOptions;
+#if IL2CPP
 using BepInEx.Unity.IL2CPP.Utils.Collections;
+#endif
 using EHR.Gamemodes;
 using EHR.Modules;
 using EHR.Patches;
 using EHR.Roles;
 using HarmonyLib;
 using Hazel;
-using Il2CppInterop.Runtime.InteropTypes;
-using Il2CppSystem.Collections;
-using Il2CppSystem.Collections.Generic;
 using UnityEngine;
 using static EHR.Translator;
 
@@ -28,7 +29,7 @@ static class ShowRoleMoveNextPatch
         return Utils.GetStateMachineMoveNext<IntroCutscene>(nameof(IntroCutscene.ShowRole));
     }
     
-    public static void Postfix(Il2CppObjectBase __instance, ref bool __result)
+    public static void Postfix(object __instance, ref bool __result)
     {
         var wrapper = new StateMachineWrapper<IntroCutscene>(__instance);
         
@@ -44,7 +45,11 @@ static class ShowRoleMoveNextPatch
 [HarmonyPatch(typeof(HudManager), nameof(HudManager.CoShowIntro))]
 static class CoShowIntroPatch
 {
+#if IL2CPP
+    public static bool Prefix(HudManager __instance, ref Il2CppSystem.Collections.IEnumerator __result)
+#else
     public static bool Prefix(HudManager __instance, ref IEnumerator __result)
+#endif
     {
         if (!AmongUsClient.Instance.AmHost || !GameStates.IsModHost) return true;
 
@@ -68,10 +73,14 @@ static class CoShowIntroPatch
             catch { Logger.Warn($"Game ended? {AmongUsClient.Instance.IsGameOver || GameStates.IsLobby || GameEndChecker.Ended}", "ShipStatus.Begin"); }
         }, 4f, "Assign Tasks");
 
+#if IL2CPP
         __result = CoShowIntro().WrapToIl2Cpp();
+#else
+        __result = CoShowIntro();
+#endif
         return false;
 
-        System.Collections.IEnumerator CoShowIntro()
+        IEnumerator CoShowIntro()
         {
             while (!ShipStatus.Instance || !HudManager.InstanceExists) yield return null;
 
@@ -79,24 +88,31 @@ static class CoShowIntroPatch
 
             __instance.IsIntroDisplayed = true;
             __instance.LobbyTimerExtensionUI.HideAll();
-            __instance.SetMapButtonEnabled(false);
+            __instance.SetMapAndInfoButtonsEnabled(false);
             __instance.FullScreen.transform.localPosition = new Vector3(0.0f, 0.0f, -250f);
 
             yield return __instance.ShowEmblem(true);
             yield return CoBegin(Object.Instantiate(__instance.IntroPrefab, __instance.transform));
 
             PlayerControl.LocalPlayer.SetKillTimer(10f);
-            ShipStatus.Instance.Systems[SystemTypes.Sabotage].CastFast<SabotageSystemType>().SetInitialSabotageCooldown();
+#if IL2CPP
+            (ShipStatus.Instance.Systems[SystemTypes.Sabotage].CastFast<SabotageSystemType>()).SetInitialSabotageCooldown();
+            
+            if (ShipStatus.Instance.Systems.TryGetValue(SystemTypes.Doors, out ISystemType systemType) && systemType.TryCastFast(out IDoorSystem doorSystem))
+#else
+            (ShipStatus.Instance.Systems[SystemTypes.Sabotage] as SabotageSystemType)?.SetInitialSabotageCooldown();
+            
+            if (ShipStatus.Instance.Systems.TryGetValue(SystemTypes.Doors, out ISystemType systemType) && systemType is IDoorSystem doorSystem)
+#endif
 
-            if (ShipStatus.Instance.Systems.TryGetValue(SystemTypes.Doors, out ISystemType systemType) && systemType.TryCast<IDoorSystem>() != null)
-                systemType.CastFast<IDoorSystem>().SetInitialSabotageCooldown();
+                doorSystem.SetInitialSabotageCooldown();
 
             yield return ShipStatus.Instance.PrespawnStep();
             PlayerControl.LocalPlayer.AdjustLighting();
             yield return __instance.CoFadeFullScreen(Color.black, Color.clear);
             __instance.FullScreen.transform.localPosition = new Vector3(0.0f, 0.0f, -500f);
             __instance.IsIntroDisplayed = false;
-            __instance.SetMapButtonEnabled(true);
+            __instance.SetMapAndInfoButtonsEnabled(true);
             __instance.SetHudActive(true);
             __instance.CrewmatesKilled.gameObject.SetActive(GameManager.Instance.ShowCrewmatesKilled());
             GameManager.Instance.StartGame();
@@ -104,7 +120,7 @@ static class CoShowIntroPatch
             RPC.RpcVersionCheck();
         }
 
-        System.Collections.IEnumerator CoBegin(IntroCutscene introCutscene)
+        IEnumerator CoBegin(IntroCutscene introCutscene)
         {
             Logger.Info("IntroCutscene :: CoBegin() :: Starting intro cutscene", "BASE GAME LOGGER");
 
@@ -117,12 +133,16 @@ static class CoShowIntroPatch
             introCutscene.ImpostorName.gameObject.SetActive(false);
             introCutscene.ImpostorTitle.gameObject.SetActive(false);
 
-            List<PlayerControl> show = IntroCutscene.SelectTeamToShow((Func<NetworkedPlayerInfo, bool>)(pcd => !PlayerControl.LocalPlayer.Data.Role.IsImpostor || pcd.Role.TeamType == PlayerControl.LocalPlayer.Data.Role.TeamType));
+#if IL2CPP
+            Il2CppSystem.Collections.Generic.List<PlayerControl> show = IntroCutscene.SelectTeamToShow((Il2CppSystem.Func<NetworkedPlayerInfo, bool>)(pcd => !PlayerControl.LocalPlayer.Data.Role.IsImpostor || pcd.Role.TeamType == PlayerControl.LocalPlayer.Data.Role.TeamType));
+#else
+            List<PlayerControl> show = IntroCutscene.SelectTeamToShow(pcd => !PlayerControl.LocalPlayer.Data.Role.IsImpostor || pcd.Role.TeamType == PlayerControl.LocalPlayer.Data.Role.TeamType);
+#endif
 
             if (show == null || show.Count < 1)
             {
                 Logger.Error("IntroCutscene :: CoBegin() :: teamToShow is EMPTY or NULL", "BASE GAME LOGGER");
-                show = new List<PlayerControl>(1);
+                show = new(1);
                 show.Add(PlayerControl.LocalPlayer);
             }
 
@@ -145,7 +165,6 @@ static class CoShowIntroPatch
     }
 }
 
-//[HarmonyPatch(typeof(IntroCutscene), nameof(IntroCutscene.ShowRole))]
 internal static class SetUpRoleTextPatch
 {
     public static bool IsInIntro;
@@ -358,7 +377,7 @@ internal static class SetUpRoleTextPatch
         ShowHostMeetingPatch.ShowRole_Postfix();
     }
 
-    private static System.Collections.IEnumerator LogGameInfo()
+    private static IEnumerator LogGameInfo()
     {
         StringBuilder sb = new("\n");
 
@@ -420,7 +439,7 @@ internal static class SetUpRoleTextPatch
 
             foreach (OptionItem o in options)
             {
-                if (!o.IsCurrentlyHidden(checkCollapsedSection: false) && (o.Parent == null ? !o.GetString().Equals(disabledRoleStr) : AllParentsEnabled(o)))
+                if (!o.IsCurrentlyHidden() && (o.Parent == null ? !o.GetString().Equals(disabledRoleStr) : AllParentsEnabled(o)))
                     sb.Append($"{(o.Parent == null ? o.GetName(true, true).RemoveHtmlTags().PadRightV2(40) : $"┗ {o.GetName(true, true).RemoveHtmlTags()}".PadRightV2(41))}:{o.GetString().RemoveHtmlTags()}\n");
 
                 if (i++ > 20)
@@ -454,7 +473,11 @@ internal static class SetUpRoleTextPatch
 [HarmonyPatch(typeof(IntroCutscene), nameof(IntroCutscene.BeginCrewmate))]
 internal static class BeginCrewmatePatch
 {
+#if IL2CPP
+    public static bool Prefix(IntroCutscene __instance, ref Il2CppSystem.Collections.Generic.List<PlayerControl> teamToDisplay)
+#else
     public static bool Prefix(IntroCutscene __instance, ref List<PlayerControl> teamToDisplay)
+#endif
     {
         CustomRoles role = PlayerControl.LocalPlayer.GetCustomRole();
 
@@ -532,7 +555,11 @@ internal static class BeginCrewmatePatch
         return true;
     }
 
+#if IL2CPP
+    public static void Postfix(IntroCutscene __instance, ref Il2CppSystem.Collections.Generic.List<PlayerControl> teamToDisplay)
+#else
     public static void Postfix(IntroCutscene __instance, ref List<PlayerControl> teamToDisplay)
+#endif
     {
         CustomRoles role = PlayerControl.LocalPlayer.GetCustomRole();
 
@@ -812,6 +839,15 @@ internal static class BeginCrewmatePatch
                     or CustomRoles.Vacuum
                     => GetIntroSound(RoleTypes.Noisemaker),
 
+                CustomRoles.Judge
+                    or CustomRoles.JudgeEHR
+                    or CustomRoles.Prosecutor
+                    => GetIntroSound(RoleTypes.Judge),
+                    
+                CustomRoles.SpiritGuide
+                    or CustomRoles.SpiritGuideEHR
+                    => GetIntroSound(RoleTypes.SpiritGuide),
+
                 CustomRoles.Phantom
                     or CustomRoles.PhantomEHR
                     or CustomRoles.Ambusher
@@ -1038,6 +1074,12 @@ internal static class BeginCrewmatePatch
             }
         }
 
+        if (Options.IntegrateNaturalDisasters.GetBool() && Options.CurrentGameMode is not CustomGameMode.NaturalDisasters and not CustomGameMode.Standard)
+        {
+            __instance.ImpostorText.gameObject.SetActive(true);
+            __instance.ImpostorText.text = $"+ {Utils.ColorString(Main.GameModeColors[CustomGameMode.NaturalDisasters], GetString("NDPlayer"))}";
+        }
+
         return;
 
         AudioClip GetAudioClipFromCustomRoleType() =>
@@ -1053,14 +1095,22 @@ internal static class BeginCrewmatePatch
 
     private static AudioClip GetIntroSound(RoleTypes roleType)
     {
+#if IL2CPP
         return RoleManager.Instance.AllRoles.Find((Il2CppSystem.Predicate<RoleBehaviour>)(role => role.Role == roleType))?.IntroSound;
+#else
+        return RoleManager.Instance.AllRoles.Find(role => role.Role == roleType)?.IntroSound;
+#endif
     }
 }
 
 [HarmonyPatch(typeof(IntroCutscene), nameof(IntroCutscene.BeginImpostor))]
 internal static class BeginImpostorPatch
 {
+#if IL2CPP
+    public static bool Prefix(IntroCutscene __instance, ref Il2CppSystem.Collections.Generic.List<PlayerControl> yourTeam)
+#else
     public static bool Prefix(IntroCutscene __instance, ref List<PlayerControl> yourTeam)
+#endif
     {
         CustomRoles role = PlayerControl.LocalPlayer.GetCustomRole();
 
@@ -1137,7 +1187,11 @@ internal static class BeginImpostorPatch
         return true;
     }
 
+#if IL2CPP
+    public static void Postfix(IntroCutscene __instance, ref Il2CppSystem.Collections.Generic.List<PlayerControl> yourTeam)
+#else
     public static void Postfix(IntroCutscene __instance, ref List<PlayerControl> yourTeam)
+#endif
     {
         BeginCrewmatePatch.Postfix(__instance, ref yourTeam);
     }
@@ -1157,7 +1211,25 @@ internal static class IntroCutsceneDestroyPatch
 
         Main.IntroDestroyed = true;
         PreventKill = true;
-        LateTask.New(() => PreventKill = false, Options.StartingKillCooldown?.GetFloat() ?? 10f, "PreventKillReset");
+
+        float time = 10f;
+
+        try
+        {
+            if (Options.CurrentGameMode == CustomGameMode.Standard)
+                time = Options.StartingKillCooldown.GetFloat();
+            else if (Main.CurrentMap == MapNames.Airship)
+                time = 8f;
+            else
+                time = 3f;
+        }
+        catch { }
+        
+        LateTask.New(() =>
+        {
+            PreventKill = false;
+            Main.ProcessShapeshifts = true;
+        }, time, "PreventKillReset");
 
         var apc = Main.AllPlayerControlsToList;
 
@@ -1167,11 +1239,11 @@ internal static class IntroCutsceneDestroyPatch
 
         if (AmongUsClient.Instance.AmHost)
         {
-            LateTask.New(() => apc.DoIf(x => x && ((x.AmOwner && Main.GM.Value) || ChatCommands.Spectators.Contains(x.PlayerId)), x => x.RpcSetCustomRole(CustomRoles.GM)), 8f);
+            LateTask.New(() => apc.DoIf(x => x && (x.AmOwner && Main.GM.Value || ChatCommands.Spectators.Contains(x.PlayerId)), x => x.RpcSetCustomRole(CustomRoles.GM)), 8f);
 
             try
             {
-                System.Collections.Generic.List<PlayerControl> spectators = ChatCommands.Spectators.ToValidPlayers().ToList();
+                List<PlayerControl> spectators = ChatCommands.Spectators.ToValidPlayers().ToList();
                 if (Main.GM.Value) spectators.Add(PlayerControl.LocalPlayer);
 
                 spectators.ForEach(x =>
@@ -1211,18 +1283,8 @@ internal static class IntroCutsceneDestroyPatch
                 }
             }
 
-            switch (Options.CurrentGameMode)
-            {
-                case CustomGameMode.SoloPVP when SoloPVP.SoloPVP_ChatDuringGame.GetBool():
-                case CustomGameMode.FFA when FreeForAll.FFAChatDuringGame.GetBool():
-                case CustomGameMode.Mingle when Mingle.ChatDuringGameOption.GetBool():
-                case CustomGameMode.Quiz when Quiz.Chat:
-                case CustomGameMode.HideAndSeek when CustomHnS.Chat:
-                case CustomGameMode.NaturalDisasters when NaturalDisasters.Chat:
-                case CustomGameMode.Standard when Options.ChatDuringGame.GetBool():
-                    LateTask.New(() => Main.AllAlivePlayerControlsToList.SetChatVisible(true), 4f);
-                    break;
-            }
+            if (Utils.ChatDuringGame())
+                LateTask.New(() => Main.AllAlivePlayerControlsToList.SetChatVisible(true), 4f);
 
             // LateTask.New(() => Main.EnumeratePlayerControls().Do(pc ⇒ pc.RpcSetRoleDesync(RoleTypes.Shapeshifter, -3)), 2f, "SetImpostorForServer");
 
@@ -1461,5 +1523,9 @@ internal static class IntroCutsceneDestroyPatch
             if (Main.CurrentMap == MapNames.Airship && FastVector2.DistanceWithinRange(PlayerControl.LocalPlayer.Pos(), new Vector2(-25f, 40f), 8f) && PlayerControl.LocalPlayer.Is(CustomRoles.GM))
                 PlayerControl.LocalPlayer.NetTransform.SnapTo(new(15.5f, 0.0f), (ushort)(PlayerControl.LocalPlayer.NetTransform.lastSequenceId + 8));
         }, 4f, "Airship Spawn FailSafe");
+
+        MatchInfoHudButton.defaultDistanceFromEdge = MatchInfoHudButton.adjustedDistanceFromEdge;
+        
+        ExtendedPlayerControl.NameWithRoleCache.Clear();
     }
 }

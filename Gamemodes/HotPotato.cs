@@ -75,7 +75,7 @@ internal static class HotPotato
         SurvivalTimes = [];
         foreach (PlayerControl pc in Main.CachedAllPlayerControls()) SurvivalTimes[pc.PlayerId] = 0;
 
-        DefaultSpeed = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+        DefaultSpeed = Options.PlayerSpeed.GetFloat();
     }
 
     public static void OnGameStart()
@@ -96,7 +96,7 @@ internal static class HotPotato
 
     public static string GetSuffixText(byte id, bool hud)
     {
-        if (!Main.PlayerStates.TryGetValue(id, out PlayerState state) || (id.IsPlayerModdedClient() && !hud) || (state.IsDead && !hud)) return string.Empty;
+        if (!Main.PlayerStates.TryGetValue(id, out PlayerState state) || id.IsPlayerModdedClient() && !hud || state.IsDead && !hud) return string.Empty;
         string holding = HotPotatoState.HolderID == id ? $"{Translator.GetString("HotPotato_HoldingNotify")}\n" : string.Empty;
         string arrows = TargetArrow.GetAllArrows(id);
         arrows = arrows.Length > 0 ? $"\n{arrows}" : string.Empty;
@@ -162,7 +162,7 @@ internal static class HotPotato
             if (HotPotatoState.TimeLeft <= 0)
             {
                 holder.Suicide();
-                RecordDeath(HotPotatoState.HolderID, (HotPotatoState.RoundNum - 1) * GetKillInterval());
+                RecordDeath(HotPotatoState.HolderID, Options.IntegrateNaturalDisasters.GetBool() ? (int)(Utils.TimeStamp - IntroCutsceneDestroyPatch.IntroDestroyTS - NaturalDisasters.FixedUpdatePatch.WaitTime) : (HotPotatoState.RoundNum - 1) * GetKillInterval());
                 PassHotPotato();
 
                 if (holder.AmOwner)
@@ -212,11 +212,8 @@ internal static class HotPotato
                     LateTask.New(() => target.SetKillCooldownNonSync(1f), 0.2f, log: false);
                 }
 
-                if (aapcCount < HolderHasArrowToNearestPlayerIfPlayersLessThan.GetInt())
-                {
-                    Vector2 pos = target.Pos();
-                    TargetArrow.Add(HotPotatoState.HolderID, aapc.Without(target).Where(x => x.PlayerId != HotPotatoState.LastHolderID).MinBy(x => Vector2.Distance(x.Pos(), pos)).PlayerId);
-                }
+                if (aapcCount < HolderHasArrowToNearestPlayerIfPlayersLessThan.GetInt() && FastVector2.TryGetClosestPlayerTo(target, out PlayerControl closest, x => x.PlayerId != HotPotatoState.LastHolderID))
+                    TargetArrow.Add(HotPotatoState.HolderID, closest.PlayerId);
 
                 Main.AllPlayerSpeed[target.PlayerId] = HolderSpeed.GetFloat();
                 target.MarkDirtySettings();

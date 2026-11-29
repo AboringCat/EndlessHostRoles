@@ -1,7 +1,6 @@
 ﻿using System.Linq;
 using EHR.Patches;
 using HarmonyLib;
-using Il2CppSystem;
 using Exception = System.Exception;
 
 namespace EHR;
@@ -11,7 +10,11 @@ internal static class AllMapIconsPatch
 {
     private static void EnsureMapIcon(GameStartManager instance, MapNames map, string spritePath, float pixelsPerUnit)
     {
-        if (instance.AllMapIcons.TrueForAll((Predicate<MapIconByName>)(x => x.Name != map)))
+#if IL2CPP
+        if (instance.AllMapIcons.TrueForAll((Il2CppSystem.Predicate<MapIconByName>)(x => x.Name != map)))
+#else
+        if (instance.AllMapIcons.TrueForAll(x => x.Name != map))
+#endif
         {
             instance.AllMapIcons.Insert((int)map, new MapIconByName
             {
@@ -77,7 +80,7 @@ internal static class AllMapIconsPatch
     }
 }
 
-[HarmonyPatch(typeof(StringOption), nameof(StringOption.Start))]
+[HarmonyPatch(typeof(StringOption), nameof(StringOption.Initialize))]
 public static class AutoselectDleksPatch
 {
     public static void Postfix(StringOption __instance)
@@ -139,5 +142,24 @@ public static class MapSelectionGameSettingPatch
             list.Insert((int)MapNames.Dleks, StringNames.MapNameSkeld);
             __instance.Values = list.ToArray();
         }
+    }
+}
+
+[HarmonyPatch(typeof(OptionBehaviour), nameof(OptionBehaviour.GetValueString))]
+static class OptionBehaviourGetValueStringPatch
+{
+    public static bool Prefix(OptionBehaviour __instance, ref string __result)
+    {
+#if IL2CPP
+        if (!__instance.data && __instance.TryCastFast(out GameOptionsMapPicker gameOptionsMapPicker))
+#else
+        if (__instance is GameOptionsMapPicker gameOptionsMapPicker)
+#endif
+        {
+            __result = Translator.GetString(((MapNames)gameOptionsMapPicker.selectedMapId).ToString());
+            return false;
+        }
+
+        return true;
     }
 }

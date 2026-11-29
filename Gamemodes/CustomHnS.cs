@@ -41,6 +41,7 @@ internal static class CustomHnS
         Color color = new(52, 94, 235, byte.MaxValue);
 
         MaxGameLength = new IntegerOptionItem(id, "FFA_GameTime", new(0, 1200, 10), 600, TabGroup.GameSettings)
+            .SetHeader(true)
             .SetGameMode(CustomGameMode.HideAndSeek)
             .SetValueFormat(OptionFormat.Seconds)
             .SetColor(color);
@@ -78,13 +79,14 @@ internal static class CustomHnS
         LastUpdate = Utils.TimeStamp;
 
         Type[] types = GetAllHnsRoleTypes();
-
         AllHnSRoles = GetAllHnsRoles(types);
+        bool sns = ShiftAndSeek.GetBool();
 
         HideAndSeekRoles = types
             .Select(x => (IHideAndSeekRole)Activator.CreateInstance(x))
             .Where(x => x != null)
-            .Join(AllHnSRoles.FindAll(role => !ShiftAndSeek.GetBool() ? (role is CustomRoles.Seeker or CustomRoles.Hider || role.GetMode() != 0) : (role == CustomRoles.Disguiser || (role is not (CustomRoles.Seeker or CustomRoles.Locator or CustomRoles.Dasher or CustomRoles.Venter or CustomRoles.Agent) && role.GetMode() != 0))), x => x.GetType().Name.ToLower(), x => x.ToString().ToLower(), (Interface, Enum) => (Enum, Interface))
+            .Join(AllHnSRoles, x => x.GetType().Name.ToLower(), x => x.ToString().ToLower(), (Interface, Enum) => (Enum, Interface))
+            .Where(x => !sns ? x.Enum is CustomRoles.Seeker or CustomRoles.Hider || x.Enum.GetMode() != 0 : x.Enum == CustomRoles.Disguiser || x.Interface.Team != Team.Impostor && x.Enum.GetMode() != 0)
             .Where(x => (!x.Enum.OnlySpawnsWithPets() || Options.UsePets.GetBool()) && (x.Enum != CustomRoles.Agent || SeekerNum >= 2) && x.Interface.Count > 0 && (x.Interface.Team == Team.Neutral || x.Interface.Chance > IRandom.Instance.Next(100)))
             .OrderBy(x => x.Enum is CustomRoles.Seeker or CustomRoles.Hider ? 100 : IRandom.Instance.Next(100))
             .GroupBy(x => x.Interface.Team)
@@ -345,41 +347,79 @@ internal static class CustomHnS
         return targetRole.Interface.Team == Team.Impostor && (targetRole.Role != CustomRoles.Agent || seerRole.Interface.Team == Team.Impostor);
     }
 
+    private static readonly StringBuilder TaskBarText = new();
+
     public static string GetTaskBarText()
     {
-        string text = Main.PlayerStates.IntersectBy(PlayerRoles.Keys, x => x.Key).Aggregate("<size=80%>", (current, state) => $"{current}{GetStateText(state)}\n");
-        return $"{text}</size>\r\n\r\n<#00ffa5>{Translator.GetString("HNS.TaskCount")}</color> {GameData.Instance.CompletedTasks}/{GameData.Instance.TotalTasks}";
+        bool seeRoles = PlayersSeeRoles.GetBool();
+        bool agentEnabled = CustomRoles.Agent.IsEnable();
+        string deadText = Translator.GetString("Dead");
 
-        static string GetStateText(KeyValuePair<byte, PlayerState> state)
+        TaskBarText.Clear();
+        TaskBarText.Append("<size=80%>");
+
+        foreach ((byte id, PlayerState state) in Main.PlayerStates)
         {
-            string name = Main.AllPlayerNames.GetValueOrDefault(state.Key, $"ID {state.Key}");
-            name = Utils.ColorString(Main.PlayerColors.GetValueOrDefault(state.Key, Color.white), name);
-            bool isSeeker = PlayerRoles[state.Key].Interface.Team == Team.Impostor;
-            bool alive = !state.Value.IsDead;
+            if (!PlayerRoles.TryGetValue(id, out var playerRole)) continue;
 
-            TaskState taskState = state.Value.TaskState;
-            var stateText = string.Empty;
+            string name = Main.AllPlayerNames.TryGetValue(id, out string playerName) ? playerName : $"ID {id}";
+            name = Utils.ColorString(Main.PlayerColors.GetValueOrDefault(id, Color.white), name);
+            TaskBarText.Append(name);
 
-            if (PlayersSeeRoles.GetBool())
-                stateText = $" ({GetRole().ToColoredString()}){GetTaskCount()}";
-            else if (isSeeker) stateText = $" ({CustomRoles.Seeker.ToColoredString()})";
+            if (seeRoles)
+            {
+                CustomRoles role = state.MainRole == CustomRoles.Agent ? CustomRoles.Hider : state.MainRole;
 
-            if (!alive) stateText += $"  <color=#ff0000>{Translator.GetString("Dead")}</color>";
+                TaskBarText.Append(' ');
+                TaskBarText.Append('(');
+                TaskBarText.Append(role.ToColoredString());
+                TaskBarText.Append(')');
 
-            stateText = $"{name}{stateText}";
-            return stateText;
+                TaskState taskState = state.TaskState;
 
-            CustomRoles GetRole() => state.Value.MainRole == CustomRoles.Agent ? CustomRoles.Hider : state.Value.MainRole;
+                if (state.MainRole != CustomRoles.GM && !agentEnabled && taskState.HasTasks)
+                {
+                    TaskBarText.Append(' ');
+                    TaskBarText.Append('(');
+                    TaskBarText.Append(taskState.CompletedTasksCount);
+                    TaskBarText.Append('/');
+                    TaskBarText.Append(taskState.AllTasksCount);
+                    TaskBarText.Append(')');
+                }
+            }
+            else if (playerRole.Interface.Team == Team.Impostor)
+            {
+                TaskBarText.Append(' ');
+                TaskBarText.Append('(');
+                TaskBarText.Append(CustomRoles.Seeker.ToColoredString());
+                TaskBarText.Append(')');
+            }
 
-            string GetTaskCount() => state.Value.MainRole == CustomRoles.GM || CustomRoles.Agent.IsEnable() || !taskState.HasTasks ? string.Empty : $" ({taskState.CompletedTasksCount}/{taskState.AllTasksCount})";
+            if (state.IsDead)
+            {
+                TaskBarText.Append("  <color=#ff0000>");
+                TaskBarText.Append(deadText);
+                TaskBarText.Append("</color>");
+            }
+
+            TaskBarText.Append('\n');
         }
+
+        TaskBarText.Append("</size>\r\n\r\n<#00ffa5>");
+        TaskBarText.Append(Translator.GetString("HNS.TaskCount"));
+        TaskBarText.Append("</color> ");
+        TaskBarText.Append(GameData.Instance.CompletedTasks);
+        TaskBarText.Append('/');
+        TaskBarText.Append(GameData.Instance.TotalTasks);
+
+        return TaskBarText.ToString();
     }
 
     private static readonly StringBuilder Suffix = new();
 
     public static string GetSuffixText(PlayerControl seer, PlayerControl target, bool hud = false)
     {
-        if (!Main.IntroDestroyed || seer.PlayerId != target.PlayerId || (seer.IsModdedClient() && !hud) || TimeLeft < 0) return string.Empty;
+        if (!Main.IntroDestroyed || seer.PlayerId != target.PlayerId || seer.IsModdedClient() && !hud || TimeLeft < 0) return string.Empty;
 
         Suffix.Clear();
 
@@ -400,7 +440,7 @@ internal static class CustomHnS
                 if (PlayersSeeRoles.GetBool() && !CustomRoles.Agent.IsEnable() && IntroCutsceneDestroyPatch.IntroDestroyTS + 15 > Utils.TimeStamp)
                 {
                     Suffix.AppendLine();
-                    Suffix.AppendFormat(Translator.GetString("HNSSeekers"), string.Join(", ", PlayerRoles.Where(x => x.Value.Interface.Team == Team.Impostor).Select(x => x.Key.ColoredPlayerName())));
+                    Suffix.AppendFormat(Translator.GetString("HNSSeekers"), PlayerRoles.Where(x => x.Value.Interface.Team == Team.Impostor).Join(", ", x => x.Key.ColoredPlayerName()));
                 }
             }
         }
@@ -441,8 +481,8 @@ internal static class CustomHnS
     {
         return Danger.TryGetValue(seer.PlayerId, out int danger)
             ? danger <= 5
-                ? $"\n<color={GetColorFromDanger()}>{new('\u25a0', 5 - danger)}{new('\u25a1', danger)}</color>"
-                : $"\n<color=#ffffff>{new('\u25a1', 5)}</color>"
+                ? $"\n<color={GetColorFromDanger()}>{new string('\u25a0', 5 - danger)}{new string('\u25a1', danger)}</color>"
+                : $"\n<color=#ffffff>{new string('\u25a1', 5)}</color>"
             : string.Empty;
 
         string GetColorFromDanger() // 0: Highest, 4: Lowest

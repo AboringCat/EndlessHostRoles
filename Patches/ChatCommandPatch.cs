@@ -45,11 +45,11 @@ internal class Command(string key, string arguments, Command.UsageLevels usageLe
 
     public static List<Command> AllCommands = [];
 
-    public string[] CommandForms = GetString($"CommandForms.{key}").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    public string[] CommandForms = GetString($"CommandForms.{key}").Split(',', StringSplitOptions.RemoveEmptyEntries);
     public string Key => key;
     public string Arguments => arguments;
-    public string Description => GetString($"CommandDescription.{key}");
-    public string[] ArgsDescriptions => argsDescriptions ?? [];
+    public string Description = GetString($"CommandDescription.{key}");
+    public string[] ArgsDescriptions = argsDescriptions ?? [];
     public UsageLevels UsageLevel => usageLevel;
     public UsageTimes UsageTime => usageTime;
     public Action<PlayerControl, string, string[]> Action => action;
@@ -74,7 +74,7 @@ internal class Command(string key, string arguments, Command.UsageLevels usageLe
         {
             case UsageLevels.Host when !pc.IsHost():
             case UsageLevels.Modded when !pc.IsModdedClient():
-            case UsageLevels.HostOrModerator when !pc.IsHost() && (AmongUsClient.Instance.AmHost && !ChatCommands.IsPlayerModerator(pc.FriendCode)):
+            case UsageLevels.HostOrModerator when !pc.IsHost() && AmongUsClient.Instance.AmHost && !ChatCommands.IsPlayerModerator(pc.FriendCode):
             case UsageLevels.HostOrAdmin when !pc.IsHost() && AmongUsClient.Instance.AmHost && !ChatCommands.IsPlayerAdmin(pc.FriendCode):
                 if (sendErrorMessage) Utils.SendMessage("\n", pc.PlayerId, GetString($"Commands.NoAccess.Level.{UsageLevel}"));
                 return false;
@@ -244,6 +244,7 @@ internal static class ChatCommands
             new("TimeLimit", "", Command.UsageLevels.Everyone, Command.UsageTimes.InGame, TimeLimitCommand, true, false),
             new("Exo", "", Command.UsageLevels.Everyone, Command.UsageTimes.InMeeting, ExoCommand, true, true),
             new("Reroll", "", Command.UsageLevels.Everyone, Command.UsageTimes.InMeeting, RerollCommand, true, true),
+            new("Pet", "", Command.UsageLevels.Everyone, Command.UsageTimes.InGame, PetCommand, true, false),
             
             new("ConfirmAuth", "{uuid}", Command.UsageLevels.Everyone, Command.UsageTimes.Always, ConfirmAuthCommand, true, false, [GetString("CommandArgs.ConfirmAuth.UUID")]),
 
@@ -391,7 +392,7 @@ internal static class ChatCommands
                 break;
         }
 
-        if (GameStates.InGame && (Silencer.ForSilencer.Contains(PlayerControl.LocalPlayer.PlayerId) || (Main.PlayerStates[PlayerControl.LocalPlayer.PlayerId].Role is Dad { IsEnable: true } dad && dad.UsingAbilities.Contains(Dad.Ability.GoForMilk))) && PlayerControl.LocalPlayer.IsAlive()) goto Canceled;
+        if (GameStates.InGame && (Silencer.ForSilencer.Contains(PlayerControl.LocalPlayer.PlayerId) || Main.PlayerStates[PlayerControl.LocalPlayer.PlayerId].Role is Dad { IsEnable: true } dad && dad.UsingAbilities.Contains(Dad.Ability.GoForMilk)) && PlayerControl.LocalPlayer.IsAlive()) goto Canceled;
 
         if (GameStates.IsMeeting && Exorcist.AbilityEndTS > Utils.TimeStamp && !text.StartsWith("/cmd") && !PlayerControl.LocalPlayer.Is(CustomRoles.Pestilence))
         {
@@ -417,7 +418,7 @@ internal static class ChatCommands
         if (!Starspawn.IsDayBreak)
         {
             if (GuessManager.GuesserMsg(PlayerControl.LocalPlayer, text)) goto Canceled;
-            if (Judge.TrialMsg(PlayerControl.LocalPlayer, text)) goto Canceled;
+            if (Prosecutor.TrialMsg(PlayerControl.LocalPlayer, text)) goto Canceled;
             if (Swapper.SwapMsg(PlayerControl.LocalPlayer, text)) goto Canceled;
             if (Inspector.InspectorCheckMsg(PlayerControl.LocalPlayer, text)) goto Canceled;
             if (Councillor.MurderMsg(PlayerControl.LocalPlayer, text)) goto Canceled;
@@ -538,6 +539,16 @@ internal static class ChatCommands
 
     // ---------------------------------------------------------------------------------------------------------------------------------------------
 
+    private static void PetCommand(PlayerControl player, string text, string[] args)
+    {
+        if (GameStates.IsMeeting || ExileController.Instance || ReportDeadBodyPatch.MeetingStarted || GameStates.IsEnded || !player.IsAlive() || Main.Invisible.Contains(player.PlayerId) || !Options.UsePets.GetBool()) return;
+        
+        string petId = PetsHelper.GetPetId();
+        PetsHelper.SetPet(player, petId);
+        player.Data.DefaultOutfit.PetSequenceId += 10;
+        player.RpcSetPet(petId);
+    }
+    
     public static void ExoCommand(PlayerControl player, string text, string[] args)
     {
         if (Starspawn.IsDayBreak) return;
@@ -548,7 +559,7 @@ internal static class ChatCommands
         Exorcist.AbilityEndTS = Utils.TimeStamp + duration;
         player.RpcRemoveAbilityUse();
 
-        Utils.SendMessage(string.Format(GetString("Exorcist.AbilityUsedMsg"), duration), title: CustomRoles.Exorcist.ToColoredString());
+        Utils.SendMessage(string.Format(GetString("Exorcist.AbilityUsedMsg"), duration), title: CustomRoles.Exorcist.ToColoredString(), importance: MessageImportance.High);
         
         LateTask.New(() =>
         {
@@ -577,13 +588,14 @@ internal static class ChatCommands
     {
         if (args.Length < 2)
         {
-            Utils.SendMessage("<size=80%>" + string.Join('\n', Main.CachedAllPlayerControls().Select(x =>
+            Utils.SendMessage("<size=80%>" + Main.CachedAllPlayerControls().Join('\n', x =>
             {
                 ClientData client = x.GetClient();
                 string name = Main.AllPlayerNames.GetValueOrDefault(x.PlayerId, string.Empty);
                 string id = string.IsNullOrEmpty(name) ? $"ID {x.PlayerId}" : $" (ID {x.PlayerId})";
-                return $"{name}{id} - {x.FriendCode} | {client?.GetHashedPuid()} | {client?.PlatformData.Platform}";
-            })) + "</size>", player.PlayerId);
+                string platform = (int?)client?.PlatformData.Platform == 112 ? "Starlight" : client?.PlatformData.Platform.ToString();
+                return $"{name}{id} - {x.FriendCode} | {client?.GetHashedPuid()} | {platform}";
+            }) + "</size>", player.PlayerId);
         }
         else if (byte.TryParse(args[1], out byte playerId))
         {
@@ -592,7 +604,8 @@ internal static class ChatCommands
             ClientData client = pc.GetClient();
             string name = Main.AllPlayerNames.GetValueOrDefault(pc.PlayerId, string.Empty);
             string id = string.IsNullOrEmpty(name) ? $"ID {pc.PlayerId}" : $" (ID {pc.PlayerId})";
-            Utils.SendMessage($"<b>{name}{id}:</b>\n{pc.FriendCode}\n{client?.GetHashedPuid()}\n{client?.PlatformData.Platform}", player.PlayerId);
+            string platform = (int?)client?.PlatformData.Platform == 112 ? "Starlight" : client?.PlatformData.Platform.ToString();
+            Utils.SendMessage($"<b>{name}{id}:</b>\n{pc.FriendCode}\n{client?.GetHashedPuid()}\n{platform}", player.PlayerId);
         }
     }
     
@@ -660,7 +673,11 @@ internal static class ChatCommands
 
             if (Main.CurrentMap == MapNames.Dleks || Main.NormalOptions.MapId == 6)
             {
-                var opt = Main.NormalOptions.CastFast<IGameOptions>();
+#if IL2CPP
+                IGameOptions opt = Main.NormalOptions.CastFast<IGameOptions>();
+#else
+                IGameOptions opt = Main.NormalOptions;
+#endif
 
                 Options.DefaultKillCooldown = Main.NormalOptions.KillCooldown;
                 Main.LastKillCooldown.Value = Main.NormalOptions.KillCooldown;
@@ -728,7 +745,7 @@ internal static class ChatCommands
     
     private static void ReviveCommand(PlayerControl player, string text, string[] args)
     {
-        if ((!Options.NoGameEnd.GetBool() && !player.FriendCode.GetDevUser().up) || args.Length < 2 || !byte.TryParse(args[1], out byte targetId)) return;
+        if (!Options.NoGameEnd.GetBool() && !player.FriendCode.GetDevUser().up || args.Length < 2 || !byte.TryParse(args[1], out byte targetId)) return;
         
         PlayerControl target = Utils.GetPlayerById(targetId);
         if (target == null) return;
@@ -812,7 +829,7 @@ internal static class ChatCommands
         if (!player.IsAlive() || !Main.PlayerStates.TryGetValue(player.PlayerId, out PlayerState state) || state.Role is not Retributionist { Notified: true } rb || rb.Camping == byte.MaxValue) return;
 
         PlayerControl campTarget = Utils.GetPlayerById(rb.Camping);
-        if (campTarget == null || campTarget.IsAlive() || !Main.PlayerStates.TryGetValue(campTarget.PlayerId, out PlayerState campState)) return;
+        if (!campTarget || campTarget.IsAlive() || !Main.PlayerStates.TryGetValue(campTarget.PlayerId, out PlayerState campState)) return;
 
         if (args.Length < 2 || !byte.TryParse(args[1], out byte targetId)) return;
 
@@ -828,7 +845,7 @@ internal static class ChatCommands
         {
             PlayerControl killer = Utils.GetPlayerById(realKiller);
 
-            if (killer == null || !killer.IsAlive())
+            if (!killer || !killer.IsAlive())
             {
                 rb.Notified = false;
                 Utils.SendMessage("\n", player.PlayerId, GetString("Retributionist.KillerDead"));
@@ -861,7 +878,7 @@ internal static class ChatCommands
             return;
         }
 
-        if (!targetState.MainRole.Is(Team.Crewmate) || targetState.MainRole == CustomRoles.GM)
+        if (!targetState.MainRole.Is(Team.Crewmate) || targetState.MainRole is CustomRoles.GM or CustomRoles.Trickster)
         {
             RPC.PlaySoundRPC(player.PlayerId, Sounds.SabotageSound);
             Utils.SendMessage("\n", player.PlayerId, GetString("Imitator.TargetMustBeCrew"), importance: MessageImportance.High);
@@ -930,7 +947,7 @@ internal static class ChatCommands
     
     private static void CopyPresetCommand(PlayerControl player, string text, string[] args)
     {
-        if (args.Length < 3 || !int.TryParse(args[1], out int sourcePresetId) || sourcePresetId is < 1 or > 20 || (!int.TryParse(args[2], out int targetPreset) && targetPreset is < 1 or > 20)) return;
+        if (args.Length < 3 || !int.TryParse(args[1], out int sourcePresetId) || sourcePresetId is < 1 or > 20 || !int.TryParse(args[2], out int targetPreset) && targetPreset is < 1 or > 20) return;
 
         Prompt.Show(string.Format(GetString("Promt.CopyPreset"), sourcePresetId, targetPreset), Copy, () => { });
         return;
@@ -961,24 +978,23 @@ internal static class ChatCommands
             return;
         }
 
-        if (state.Role is Pawn pawn)
+        switch (state.Role)
         {
-            pawn.ChosenRole = role;
-            Utils.SendMessage("\n", player.PlayerId, string.Format(GetString("PawnChosenRole"), role.ToColoredString()));
-        }
-        else if (state.Role is Changeling changeling)
-        {
-            if (!Changeling.Roles.Contains(role))
-            {
+            case Pawn pawn:
+                pawn.ChosenRole = role;
+                Utils.SendMessage("\n", player.PlayerId, string.Format(GetString("PawnChosenRole"), role.ToColoredString()));
+                break;
+            case Changeling when !Changeling.Roles.Contains(role):
                 Utils.SendMessage("\n", player.PlayerId, GetString("ChangelingChooseFail"));
                 return;
-            }
-            changeling.CurrentRole = role;
-            changeling.UsedCommand = true;
-            Utils.SendMessage("\n", player.PlayerId, string.Format(GetString("ChangelingChosenRole"), role.ToColoredString()));
+            case Changeling changeling:
+                changeling.CurrentRole = role;
+                changeling.UsedCommand = true;
+                Utils.SendMessage("\n", player.PlayerId, string.Format(GetString("ChangelingChosenRole"), role.ToColoredString()));
+                break;
+            default:
+                return;
         }
-        else
-            return;
 
         MeetingManager.SendCommandUsedMessage(args[0]);
     }
@@ -987,7 +1003,7 @@ internal static class ChatCommands
     {
         if (Starspawn.IsDayBreak) return;
 
-        if (!player.IsAlive() || Main.PlayerStates[player.PlayerId].Role is not Markseeker { IsEnable: true } ms || ms.MarkedId != byte.MaxValue) return;
+        if (!player.IsAlive() || Main.PlayerStates[player.PlayerId].Role is not Markseeker { IsEnable: true, MarkedId: byte.MaxValue } ms) return;
 
         ms.MarkedId = args.Length < 2 ? byte.MaxValue : byte.TryParse(args[1], out byte targetId) ? targetId : byte.MaxValue;
 
@@ -1019,9 +1035,9 @@ internal static class ChatCommands
 
     private static void XORCommand(PlayerControl player, string text, string[] args)
     {
-        if ((!player.IsHost() && !IsPlayerAdmin(player.FriendCode)) || args.Length < 3 || !GetRoleByName(args[1], out CustomRoles role1) || !GetRoleByName(args[2], out CustomRoles role2))
+        if (!player.IsHost() && !IsPlayerAdmin(player.FriendCode) || args.Length < 3 || !GetRoleByName(args[1], out CustomRoles role1) || !GetRoleByName(args[2], out CustomRoles role2))
         {
-            Utils.SendMessage(string.Join('\n', Main.XORRoles.ConvertAll(x => $"{x.Item1.ToColoredString()} ⊕ {x.Item2.ToColoredString()}")), player.PlayerId, GetString("XORListTitle"));
+            Utils.SendMessage(Main.XORRoles.Join('\n', x => $"{x.Item1.ToColoredString()} ⊕ {x.Item2.ToColoredString()}"), player.PlayerId, GetString("XORListTitle"));
             return;
         }
 
@@ -1105,14 +1121,33 @@ internal static class ChatCommands
             return;
         }
 
-        Utils.SendMessage(GetString($"8BallResponse.{IRandom.Instance.Next(20)}"), player.IsAlive() ? byte.MaxValue : player.PlayerId, GetString("8BallResponseTitle"));
+        var responsesFilePath = $"{Main.DataPath}/EHR_DATA/8BallResponses.txt";
+    
+        if (!File.Exists(responsesFilePath))
+            File.WriteAllText(responsesFilePath, string.Empty);
+    
+        var responses = File.ReadAllLines(responsesFilePath)
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .ToArray();
+    
+        bool useAdditional = Options.Additional8BallResponses.GetBool();
+        bool useOG = !useAdditional || responses.Length == 0 || Options.UseOGResponses.GetBool();
+    
+        int ogCount = useOG ? 20 : 0;
+        int customCount = useAdditional ? responses.Length : 0;
+        int totalCount = ogCount + customCount;
+    
+        int index = IRandom.Instance.Next(totalCount);
+        string response = index < ogCount ? GetString($"8BallResponse.{index}") : responses[index - ogCount];
+
+        Utils.SendMessage(response, player.IsAlive() ? byte.MaxValue : player.PlayerId, GetString("8BallResponseTitle"));
     }
 
     public static void GameModePollCommand(PlayerControl player, string text, string[] args)
     {
         GMPollGameModes = Main.CustomGameModeValues[..^1].Where(x => Options.GMPollGameModesSettings[x].GetBool()).ToList();
         if (GMPollGameModes.Contains(CustomGameMode.HideAndSeek)) GMPollGameModes.Add((CustomGameMode)100);
-        string gmNames = string.Join(' ', GMPollGameModes.Select(x => GetString((int)x == 100 ? "HNS.ShiftAndSeek" : x.ToString()).Replace(' ', '_')));
+        string gmNames = GMPollGameModes.Join(' ', x => GetString((int)x == 100 ? "HNS.ShiftAndSeek" : x.ToString()).Replace(' ', '_'));
         var msg = $"/poll {GetString("GameModePoll.Question").TrimEnd('?')}? {gmNames}";
         PollCommand(player, msg, msg.Split(' '));
     }
@@ -1120,18 +1155,15 @@ internal static class ChatCommands
     public static void MapPollCommand(PlayerControl player, string text, string[] args)
     {
         MPollMaps = Main.MapNamesValues.Where(x => Options.MPollMapsSettings[x].GetBool()).ToList();
-        string mNames = string.Join(' ', MPollMaps.Select(x => GetString(x.ToString()).Replace(' ', '_')));
+        string mNames = MPollMaps.Join(' ', x => GetString(x.ToString()).Replace(' ', '_'));
         var msg = $"/poll {GetString("MapPoll.Question").TrimEnd('?')}? {mNames}";
         PollCommand(player, msg, msg.Split(' '));
     }
 
-    public static void PresetPollCommand(PlayerControl player, string text, string[] args)
+    private static void PresetPollCommand(PlayerControl player, string text, string[] args)
     {
         var presetConfigs = new[] { Main.Preset1, Main.Preset2, Main.Preset3, Main.Preset4, Main.Preset5, Main.Preset6, Main.Preset7, Main.Preset8, Main.Preset9, Main.Preset10, Main.Preset11, Main.Preset12, Main.Preset13, Main.Preset14, Main.Preset15, Main.Preset16, Main.Preset17, Main.Preset18, Main.Preset19, Main.Preset20 };
-
-        string presetNames = string.Join(' ', presetConfigs.Select((cfg, i) =>
-            (cfg.Value == (string)cfg.DefaultValue ? GetString($"Preset_{i + 1}") : cfg.Value)
-            .Replace(' ', '_')));
+        string presetNames = string.Join(' ', presetConfigs.Select((cfg, i) => (cfg.Value == (string)cfg.DefaultValue ? GetString($"Preset_{i + 1}") : cfg.Value).Replace(' ', '_')));
 
         var msg = $"/poll {GetString("PresetPoll.Question").TrimEnd('?')}? {presetNames}";
         PollCommand(player, msg, msg.Split(' '));
@@ -1326,10 +1358,14 @@ internal static class ChatCommands
             if (pc == null) return;
 
             if (ForcedSpectators.Remove(targetId))
+            {
                 Utils.SendMessage("\n", player.PlayerId, string.Format(GetString("SpectateCommand.RemovedForcedSpectator"), targetId.ColoredPlayerName()));
+                return;
+            }
 
             if (ForcedSpectators.Add(targetId))
                 Utils.SendMessage("\n", player.PlayerId, string.Format(GetString("SpectateCommand.ForcedSpectator"), targetId.ColoredPlayerName()));
+            
             return;
         }
 
@@ -1381,7 +1417,7 @@ internal static class ChatCommands
 
         string coloredRole = CustomRoles.Listener.ToColoredString();
         PlayerControl[] listeners = CustomRoles.Listener.IsEnable() ? Main.EnumerateAlivePlayerControls().Where(x => x.Is(CustomRoles.Listener)).ToArray() : [];
-        string[] ids = args[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] ids = args[1].Split(',', StringSplitOptions.RemoveEmptyEntries);
 
         foreach (string id in ids)
         {
@@ -1480,7 +1516,7 @@ internal static class ChatCommands
     {
         Func<Achievements.Type, string> ToAchievementString = x => $"<b>{GetString($"Achievement.{x}")}</b> - {GetString($"Achievement.{x}.Description")}";
 
-        Achievements.Type[] allAchievements = Enum.GetValues<Achievements.Type>();
+        Achievements.Type[] allAchievements = EnumHelper.GetValues<Achievements.Type>();
         Achievements.Type[] union = Achievements.CompletedAchievements.Union(Achievements.WaitingAchievements).ToArray();
         var completedAchievements = $"<size=70%>{union.Join(ToAchievementString, "\n")}</size>";
         var incompleteAchievements = $"<size=70%>{allAchievements.Except(union).Join(ToAchievementString, "\n")}</size>";
@@ -1525,9 +1561,9 @@ internal static class ChatCommands
             if (notReadyPlayers.Length == 0)
                 Utils.SendMessage("\n", player.PlayerId, GetString("EveryoneReadyTitle"));
             else
-                Utils.SendMessage(string.Join(", ", notReadyPlayers.Select(x => x.ColoredPlayerName())), player.PlayerId, string.Format(GetString("PlayersNotReadyTitle"), notReadyPlayers.Length));
+                Utils.SendMessage(notReadyPlayers.Join(", ", x => x.ColoredPlayerName()), player.PlayerId, string.Format(GetString("PlayersNotReadyTitle"), notReadyPlayers.Length));
 
-            if (Spectators.Count > 0) Utils.SendMessage(string.Join(", ", Spectators.Select(x => x.ColoredPlayerName())), player.PlayerId, string.Format(GetString("SpectatorsList"), Spectators.Count));
+            if (Spectators.Count > 0) Utils.SendMessage(Spectators.Join(", ", x => x.ColoredPlayerName()), player.PlayerId, string.Format(GetString("SpectatorsList"), Spectators.Count));
         }
     }
 
@@ -1549,7 +1585,8 @@ internal static class ChatCommands
 
         if (gameMode == CustomGameMode.HideAndSeek)
         {
-            List<(CustomRoles Role, IHideAndSeekRole Interface)> hnsRoles = CustomHnS.GetAllHnsRoleTypes().Select(x => (Role: Enum.Parse<CustomRoles>(ignoreCase: true, value: x.Name), Interface: (IHideAndSeekRole)Activator.CreateInstance(x))).Where(x => x.Role is CustomRoles.Seeker or CustomRoles.Hider || x.Role.GetMode() != 0).ToList();
+            bool sns = CustomHnS.SNS;
+            List<(CustomRoles Role, IHideAndSeekRole Interface)> hnsRoles = CustomHnS.GetAllHnsRoleTypes().Select(x => (Role: Enum.Parse<CustomRoles>(ignoreCase: true, value: x.Name), Interface: (IHideAndSeekRole)Activator.CreateInstance(x))).Where(x => !sns ? x.Role is CustomRoles.Seeker or CustomRoles.Hider || x.Role.GetMode() != 0 : x.Role == CustomRoles.Disguiser || x.Interface.Team != Team.Impostor && x.Role.GetMode() != 0).ToList();
             Dictionary<Team, int> memberNum = new()
             {
                 [Team.Impostor] = Main.NormalOptions.NumImpostors,
@@ -1715,7 +1752,7 @@ internal static class ChatCommands
     {
         bool host = player.IsHost();
         if (!host && (GameStates.InGame || MutedPlayers.ContainsKey(player.PlayerId))) return;
-        if (!byte.TryParse(args[1], out byte id) || id.IsHost() || (!host && IsPlayerModerator(id.GetPlayer()?.FriendCode))) return;
+        if (!byte.TryParse(args[1], out byte id) || id.IsHost() || !host && IsPlayerModerator(id.GetPlayer()?.FriendCode)) return;
 
         long now = Utils.TimeStamp;
         int duration = args.Length < 3 || !int.TryParse(args[2], out int dur) ? 60 : dur;
@@ -1834,7 +1871,7 @@ internal static class ChatCommands
 
     private static void HMCommand(PlayerControl player, string text, string[] args)
     {
-        if (!player.Is(CustomRoles.Messenger) || (Messenger.Sent != null && Messenger.Sent.Contains(player.PlayerId)) || args.Length < 2 || !int.TryParse(args[1], out int id) || id is > 3 or < 1) return;
+        if (!player.Is(CustomRoles.Messenger) || Messenger.Sent != null && Messenger.Sent.Contains(player.PlayerId) || args.Length < 2 || !int.TryParse(args[1], out int id) || id is > 3 or < 1) return;
 
         Main.Instance.StartCoroutine(SendOnMeeting());
         return;
@@ -1943,7 +1980,7 @@ internal static class ChatCommands
             string result = winners.Length == 1
                 ? string.Format(GetString("Poll.Winner"), winners[0].Key, PollAnswers[winners[0].Key], winners[0].Value) +
                   PollVotes.Where(x => x.Value > 0 && x.Key != winners[0].Key).Aggregate("<size=70%>", (s, t) => s + $"{t.Key} - {t.Value} {PollAnswers[t.Key]}\n")
-                : string.Format(GetString("Poll.Tie"), string.Join(" & ", winners.Select(x => $"{x.Key}{PollAnswers[x.Key]}")), maxVotes);
+                : string.Format(GetString("Poll.Tie"), winners.Join(" & ", x => $"{x.Key}{PollAnswers[x.Key]}"), maxVotes);
 
             Utils.SendMessage(result, title: Utils.ColorString(new(0, 255, 165, 255), GetString("PollResultTitle")));
 
@@ -1972,7 +2009,7 @@ internal static class ChatCommands
                     Options.GameMode.SetValue((int)winnerGM - 1, doSave: true, doSync: true);
                 }
 
-                if (mPoll) Main.NormalOptions.MapId = (byte)winnerIndex;
+                if (mPoll) Main.NormalOptions.MapId = (byte)MPollMaps[winnerIndex];
                 if (pPoll) Options.Preset?.SetValue(winnerIndex);
             }
         }
@@ -2186,11 +2223,11 @@ internal static class ChatCommands
             return;
         }
 
-        if (args.Length < 2 || !int.TryParse(args[1], out int id2)) return;
+        if (args.Length < 2 || !byte.TryParse(args[1], out byte id2)) return;
 
         PlayerControl target = Utils.GetPlayerById(id2);
 
-        if (target != null)
+        if (target)
         {
             target.Kill(target);
 
@@ -2209,11 +2246,11 @@ internal static class ChatCommands
             return;
         }
 
-        if (args.Length < 2 || !int.TryParse(args[1], out int id)) return;
+        if (args.Length < 2 || !byte.TryParse(args[1], out byte id)) return;
 
         PlayerControl pc = Utils.GetPlayerById(id);
 
-        if (pc != null)
+        if (pc)
         {
             Main.PlayerStates[pc.PlayerId].deathReason = PlayerState.DeathReason.etc;
             pc.RpcExileV2();
@@ -2393,20 +2430,22 @@ internal static class ChatCommands
         if (text.Length < 6 || !GameStates.IsMeeting) return;
 
         string toVote = text[6..].Replace(" ", string.Empty);
-        if (!byte.TryParse(toVote, out byte voteId) || MeetingHud.Instance.playerStates?.FirstOrDefault(x => x.TargetPlayerId == player.PlayerId)?.DidVote is true or null) return;
+        if (!byte.TryParse(toVote, out byte voteId) || MeetingHud.Instance.playerStates?.FirstOrDefault(x => x.PlayerId == player.PlayerId)?.DidVote is true or null) return;
 
         if (voteId > PlayerControl.AllPlayerControls.Count) return;
 
         PlayerControl votedPlayer = voteId.GetPlayer();
-        if (!player.UsesMeetingShapeshift() && Main.PlayerStates.TryGetValue(player.PlayerId, out PlayerState state) && votedPlayer != null && state.Role.OnVote(player, votedPlayer)) return;
+        if (!player.UsesMeetingShapeshift() && !player.UsesJudgeAbilityAsTrigger() && Main.PlayerStates.TryGetValue(player.PlayerId, out PlayerState state) && votedPlayer != null && state.Role.OnVote(player, votedPlayer)) return;
 
         MeetingHud.Instance.CastVote(player.PlayerId, voteId);
     }
 
     private static void SayCommand(PlayerControl player, string text, string[] args)
     {
-        if (!player.IsHost() && !IsPlayerModerator(player.FriendCode)) return;
-        if (args.Length > 1) Utils.SendMessage(args[1..].Join(delimiter: " "), title: $"<color=#ff0000>{GetString(player.IsHost() ? "MessageFromTheHost" : "SayTitle")}</color>", importance: player.IsHost() ? MessageImportance.High : MessageImportance.Medium);
+        if (!player.IsHost() && !IsPlayerModerator(player.FriendCode) || args.Length <= 1) return;
+
+        string title = player.IsHost() ? GetString("MessageFromTheHost") : $"{GetString("SayTitle")} [{player.PlayerId.ColoredPlayerName()}]";
+        Utils.SendMessage(args[1..].Join(delimiter: " "), title: $"<color=#ff0000>{title}</color>", importance: player.IsHost() ? MessageImportance.High : MessageImportance.Medium);
     }
 
     private static void DeathCommand(PlayerControl player, string text, string[] args)
@@ -2525,7 +2564,8 @@ internal static class ChatCommands
 
             Utils.SendMessage(sb.ToString(), player.PlayerId, titleSb.ToString(), importance: MessageImportance.High);
             if (role.UsesPetInsteadOfKill()) Utils.SendMessage("\n", player.PlayerId, GetString("UsesPetInsteadOfKillNotice"));
-            if (player.UsesMeetingShapeshift()) Utils.SendMessage("\n", player.PlayerId, GetString("UsesMeetingShapeshiftNotice"));
+            if (player.UsesJudgeAbilityAsTrigger()) Utils.SendMessage("\n", player.PlayerId, GetString("UsesJudgeAbilityAsTriggerNotice"));
+            else if (player.UsesMeetingShapeshift()) Utils.SendMessage("\n", player.PlayerId, GetString("UsesMeetingShapeshiftNotice"));
         }
         else
             Utils.SendMessage((player.FriendCode.GetDevUser().HasTag() ? "\n" : string.Empty) + GetString("Message.CanNotUseInLobby"), player.PlayerId);
@@ -2548,7 +2588,7 @@ internal static class ChatCommands
 
     private static void ComboCommand(PlayerControl player, string text, string[] args)
     {
-        if ((!player.IsHost() && !IsPlayerAdmin(player.FriendCode)) || args.Length < 4)
+        if (!player.IsHost() && !IsPlayerAdmin(player.FriendCode) || args.Length < 4)
         {
             if (Main.AlwaysSpawnTogetherCombos.Count == 0 && Main.NeverSpawnTogetherCombos.Count == 0) return;
 
@@ -2581,7 +2621,7 @@ internal static class ChatCommands
             case "ban":
                 if (GetRoleByName(args[2], out CustomRoles mainRole) && GetRoleByName(args[3], out CustomRoles addOn))
                 {
-                    if (mainRole.IsAdditionRole() || !addOn.IsAdditionRole() || (addOn == CustomRoles.Lovers && args[1] == "add")) break;
+                    if (mainRole.IsAdditionRole() || !addOn.IsAdditionRole() || addOn == CustomRoles.Lovers && args[1] == "add") break;
 
                     if (args[1] == "add")
                     {
@@ -2788,7 +2828,7 @@ internal static class ChatCommands
     private static void RCommand(PlayerControl player, string text, string[] args)
     {
         string subArgs = text.Remove(0, 2);
-        byte to = player.AmOwner && ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) || ClientControlGUI.BroadcastRoleInfo) ? byte.MaxValue : player.PlayerId;
+        byte to = player.AmOwner && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || ClientControlGUI.BroadcastRoleInfo) ? byte.MaxValue : player.PlayerId;
         ClientControlGUI.BroadcastRoleInfo = false;
         SendRolesInfo(subArgs, to);
     }
@@ -3321,7 +3361,7 @@ internal static class ChatCommands
 
     // -------------------------------------------------------------------------------------------------------------------------
 
-    private static bool CheckMute(byte id)
+    public static bool CheckMute(byte id)
     {
         if (!MutedPlayers.TryGetValue(id, out (long MuteTimeStamp, int Duration, long LastMessageTimeStamp) mute)) return false;
 
@@ -3408,7 +3448,7 @@ internal static class ChatCommands
 
             string roleName = Regex.Replace(GetString(rl.ToString()).RemoveHtmlTags().ToLower().Trim().TrimStart('*'), @"[^\p{L}-]+", string.Empty);
 
-            if (role == roleName || (originalInput is "schrodingers cat" or "schrodingerscat" or "cat" && rl == CustomRoles.SchrodingersCat))
+            if (role == roleName || originalInput is "schrodingers cat" or "schrodingerscat" or "cat" && rl == CustomRoles.SchrodingersCat)
             {
                 if ((isDev || isUp) && GameStates.IsLobby)
                 {
@@ -3435,7 +3475,8 @@ internal static class ChatCommands
 
                 if (settings.Length > 0) Utils.SendMessage("\n", playerId, settings.ToString());
                 if (rl.UsesPetInsteadOfKill()) Utils.SendMessage("\n", playerId, GetString("UsesPetInsteadOfKillNotice"));
-                if (rl.UsesMeetingShapeshift()) Utils.SendMessage("\n", playerId, GetString("UsesMeetingShapeshiftNotice"));
+                if (rl.UsesJudgeAbilityAsTrigger()) Utils.SendMessage("\n", playerId, GetString("UsesJudgeAbilityAsTriggerNotice"));
+                else if (rl.UsesMeetingShapeshift()) Utils.SendMessage("\n", playerId, GetString("UsesMeetingShapeshiftNotice"));
 
                 Utils.SendMessage(sb.ToString(), playerId, title, importance: MessageImportance.High);
                 return;
@@ -3480,7 +3521,7 @@ internal static class ChatCommands
             return;
         }
 
-        if (GameStates.InGame && (Silencer.ForSilencer.Contains(player.PlayerId) || (Main.PlayerStates[player.PlayerId].Role is Dad { IsEnable: true } dad && dad.UsingAbilities.Contains(Dad.Ability.GoForMilk))) && player.IsAlive())
+        if (GameStates.InGame && (Silencer.ForSilencer.Contains(player.PlayerId) || Main.PlayerStates[player.PlayerId].Role is Dad { IsEnable: true } dad && dad.UsingAbilities.Contains(Dad.Ability.GoForMilk)) && player.IsAlive())
         {
             ChatManager.SendPreviousMessagesToAll();
             canceled = true;
@@ -3520,7 +3561,7 @@ internal static class ChatCommands
         if (!Starspawn.IsDayBreak)
         {
             if (GuessManager.GuesserMsg(player, text) ||
-                Judge.TrialMsg(player, text) ||
+                Prosecutor.TrialMsg(player, text) ||
                 Swapper.SwapMsg(player, text) ||
                 Inspector.InspectorCheckMsg(player, text) ||
                 Councillor.MurderMsg(player, text))
@@ -3539,7 +3580,7 @@ internal static class ChatCommands
 
         var commandEntered = false;
 
-        if (text.StartsWith('/') && !player.IsModdedClient() && (!GameStates.IsMeeting || MeetingHud.Instance.state is not MeetingHud.VoteStates.Results and not MeetingHud.VoteStates.Proceeding))
+        if (text.StartsWith('/') && !player.IsModdedClient() && (!GameStates.IsMeeting || MeetingHud.Instance.state is not MeetingHud.MeetingStates.Results and not MeetingHud.MeetingStates.Proceeding))
         {
             Utils.CheckServerCommand(ref text, out bool spamRequired);
             if (!spamRequired) canceled = true;

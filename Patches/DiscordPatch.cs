@@ -14,14 +14,12 @@ public static class DiscordRPC
     [HarmonyPatch(typeof(ActivityManager), nameof(ActivityManager.UpdateActivity))]
     public static void Prefix([HarmonyArgument(0)] Activity activity)
     {
-        if (activity == null) return;
-
         var details = $"EHR v{Main.PluginDisplayVersion}";
         activity.Details = details;
         
         activity.Assets = new ActivityAssets
         {
-            LargeImage = "https://i.imgur.com/07BjW2j.png"
+            LargeImage = "https://i.imgur.com/fa7kFkv.png"
         };
 
         try

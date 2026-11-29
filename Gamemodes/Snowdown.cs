@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using EHR.Roles;
 using Hazel;
@@ -41,7 +40,7 @@ public static class Snowdown
     private static OptionItem SnowballSizeOption;
     private static Dictionary<PowerUp, OptionItem> PowerUpPriceOptions = [];
     
-    private static readonly PowerUp[] AllPowerUp = Enum.GetValues<PowerUp>();
+    private static readonly PowerUp[] AllPowerUp = EnumHelper.GetValues<PowerUp>();
     private static readonly StringBuilder SelfSuffix = new();
     private static readonly StringBuilder Suffix = new();
     private static readonly StringBuilder Statistics = new();
@@ -198,7 +197,7 @@ public static class Snowdown
                 {
                     int max = Data.Values.Max(x => x.Points);
                     CustomWinnerHolder.WinnerIds = Data.Where(x => x.Value.Points == max && x.Key.GetPlayer()).Select(x => x.Key).ToHashSet();
-                    Logger.Info($"Winners: {string.Join(", ", CustomWinnerHolder.WinnerIds.Select(x => Main.AllPlayerNames.GetValueOrDefault(x, "[Unknown player]")))}", "Snowdown");
+                    Logger.Info($"Winners: {CustomWinnerHolder.WinnerIds.Join(", ", x => Main.AllPlayerNames.GetValueOrDefault(x, "[Unknown player]"))}", "Snowdown");
                     Main.DoBlockNameChange = true;
                     return true;
                 }

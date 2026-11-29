@@ -2,7 +2,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using AmongUs.GameOptions;
 using EHR.Modules;
 using UnityEngine;
 
@@ -100,7 +99,7 @@ public static class Mingle
 
     public static int GetSurvivalTime(byte id)
     {
-        if (!Main.PlayerStates.TryGetValue(id, out PlayerState state) || ChatCommands.Spectators.Contains(id) || (id == 0 && Main.GM.Value) || state.deathReason == PlayerState.DeathReason.Disconnected) return -1;
+        if (!Main.PlayerStates.TryGetValue(id, out PlayerState state) || ChatCommands.Spectators.Contains(id) || id == 0 && Main.GM.Value || state.deathReason == PlayerState.DeathReason.Disconnected) return -1;
 
         if (!state.IsDead) return 0;
 
@@ -130,7 +129,7 @@ public static class Mingle
                 return true;
             case var p when p <= MaxWinningPlayers:
                 CustomWinnerHolder.WinnerIds = aapc.Select(x => x.PlayerId).ToHashSet();
-                Logger.Info($"Winners: {string.Join(", ", aapc.Select(x => x.GetRealName().RemoveHtmlTags()))}", "Mingle");
+                Logger.Info($"Winners: {aapc.Join(", ", x => x.GetRealName().RemoveHtmlTags())}", "Mingle");
                 Main.DoBlockNameChange = true;
                 return true;
             default:
@@ -290,8 +289,7 @@ public static class Mingle
         }
 
         TimeEndTS = Utils.TimeStamp + Time;
-        if (PlayerControl.AllPlayerControls.Count >= 50) return;
-        Main.AllPlayerSpeed.SetAllValues(Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod));
+        Main.AllPlayerSpeed.SetAllValues(Options.PlayerSpeed.GetFloat());
         Utils.MarkEveryoneDirtySettings();
     }
 
@@ -325,7 +323,7 @@ public static class Mingle
                     Time = Math.Max(Time - TimeDecreaseOnNoDeath, MinTime);
                     break;
                 case var x when x == aapc.Count:
-                    Main.AllPlayerSpeed.SetAllValues(Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod));
+                    Main.AllPlayerSpeed.SetAllValues(Options.PlayerSpeed.GetFloat());
                     Main.PlayerStates.Values.DoIf(s => !s.IsDead, s => s.RealKiller.TimeStamp = DateTime.Now);
                     CustomWinnerHolder.ResetAndSetWinner(CustomWinner.None);
                     GameGoing = false;

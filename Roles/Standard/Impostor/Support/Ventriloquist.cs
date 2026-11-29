@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace EHR.Roles;
@@ -38,10 +37,17 @@ public class Ventriloquist : RoleBase
         playerId.SetAbilityUseLimit(UseLimit.GetFloat());
     }
 
+    public override bool OnJudge(PlayerControl pc, PlayerControl target)
+    {
+        if (Starspawn.IsDayBreak) return false;
+        var command = $"/target {target.PlayerId}";
+        ChatCommands.TargetCommand(pc, command, command.Split(' '));
+        return true;
+    }
+
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        var command = $"/target {target.PlayerId}";
-        ChatCommands.TargetCommand(shapeshifter, command, command.Split(' '));
+        OnJudge(shapeshifter, target);
     }
 
     private static void VentriloquistOnClick(byte playerId /*, MeetingHud __instance*/)
@@ -62,7 +68,7 @@ public class Ventriloquist : RoleBase
     {
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
             if (!pc || !pc.IsAlive()) continue;
 
             GameObject template = pva.Buttons.transform.Find("CancelButton").gameObject;
@@ -73,7 +79,7 @@ public class Ventriloquist : RoleBase
             renderer.sprite = Utils.LoadSprite("EHR.Resources.Images.Skills.Hack.png", 160f);
             var button = targetBox.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
-            button.OnClick.AddListener((Action)(() => VentriloquistOnClick(pva.TargetPlayerId)));
+            button.OnClick.AddListener(() => VentriloquistOnClick(pva.PlayerId));
         }
     }
 

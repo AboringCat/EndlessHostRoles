@@ -17,22 +17,10 @@ public static class MovingPlatformBehaviourPatch
         if (IsDisabled)
         {
             __instance.transform.localPosition = __instance.DisabledPosition;
-            ShipStatus.Instance.CastFast<AirshipStatus>().outOfOrderPlat.SetActive(true);
+            (ShipStatus.Instance as AirshipStatus)?.outOfOrderPlat.SetActive(true);
         }
     }
 
-    [HarmonyPatch(nameof(MovingPlatformBehaviour.IsDirty), MethodType.Getter)]
-    [HarmonyPrefix]
-    public static bool GetIsDirtyPrefix(ref bool __result)
-    {
-        if (IsDisabled)
-        {
-            __result = false;
-            return false;
-        }
-
-        return true;
-    }
 
     [HarmonyPatch(nameof(MovingPlatformBehaviour.Use), typeof(PlayerControl))]
     [HarmonyPrefix]

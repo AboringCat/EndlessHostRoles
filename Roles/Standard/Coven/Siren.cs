@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using AmongUs.GameOptions;
 using EHR.Modules.Extensions;
 
@@ -121,9 +120,7 @@ public class Siren : CovenBase
 
     public override bool OnVanish(PlayerControl pc)
     {
-        PlayerControl[] nearbyPlayers = FastVector2.GetPlayersInRange(pc.Pos(), SingRange.GetFloat()).Without(pc).Where(x => !x.Is(Team.Coven)).ToArray();
-
-        foreach (PlayerControl player in nearbyPlayers)
+        foreach (PlayerControl player in FastVector2.GetPlayersInRangeOf(pc, SingRange.GetFloat(), x => !x.Is(Team.Coven)))
         {
             if (!Stages.ContainsKey(player.PlayerId))
                 Stages[player.PlayerId] = HasNecronomicon ? 2 : 1;
@@ -137,8 +134,13 @@ public class Siren : CovenBase
                     _ = new CountdownTimer(Stage1EffectsLength.GetInt(), () =>
                     {
                         AffectedPlayers.Remove(player.PlayerId);
+                        Main.AllPlayerSpeed[player.PlayerId] = Options.PlayerSpeed.GetFloat();
                         player.MarkDirtySettings();
-                    }, onCanceled: () => AffectedPlayers.Remove(player.PlayerId));
+                    }, onCanceled: () =>
+                    {
+                        AffectedPlayers.Remove(player.PlayerId);
+                        Main.AllPlayerSpeed[player.PlayerId] = Options.PlayerSpeed.GetFloat();
+                    });
                     player.MarkDirtySettings();
                     Utils.NotifyRoles(SpecifySeer: pc, SpecifyTarget: player);
                     break;
@@ -147,11 +149,13 @@ public class Siren : CovenBase
                     _ = new CountdownTimer(Stage2EffectsLength.GetInt(), () =>
                     {
                         AffectedPlayers.Remove(player.PlayerId);
+                        Main.AllPlayerSpeed[player.PlayerId] = Options.PlayerSpeed.GetFloat();
                         ReportDeadBodyPatch.CanReport[player.PlayerId] = true;
                         player.MarkDirtySettings();
                     }, onCanceled: () =>
                     {
                         AffectedPlayers.Remove(player.PlayerId);
+                        Main.AllPlayerSpeed[player.PlayerId] = Options.PlayerSpeed.GetFloat();
                         ReportDeadBodyPatch.CanReport[player.PlayerId] = true;
                     });
                     ReportDeadBodyPatch.CanReport[player.PlayerId] = false;
@@ -170,7 +174,7 @@ public class Siren : CovenBase
     public override bool KnowRole(PlayerControl player, PlayerControl target)
     {
         if (base.KnowRole(player, target)) return true;
-        if (player.Is(CustomRoles.Entranced) && (target.Is(CustomRoles.Siren) || (target.Is(CustomRoleTypes.Coven) && EntrancedKnowCoven.GetValue() == 1))) return true;
+        if (player.Is(CustomRoles.Entranced) && (target.Is(CustomRoles.Siren) || target.Is(CustomRoleTypes.Coven) && EntrancedKnowCoven.GetValue() == 1)) return true;
         return EntrancedKnowEntranced.GetBool() && player.Is(CustomRoles.Entranced) && target.Is(CustomRoles.Entranced);
     }
 

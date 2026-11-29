@@ -4,12 +4,17 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using EHR.Gamemodes;
 using EHR.Modules;
 using EHR.Roles;
 using HarmonyLib;
 using UnityEngine;
+
+#if IL2CPP
+using System.Text.Json;
+#else
+using Newtonsoft.Json;
+#endif
 
 // ReSharper disable InconsistentNaming
 
@@ -256,6 +261,22 @@ public static class Options
     public static readonly Dictionary<GameStateInfo, OptionItem> GameStateSettings = [];
     public static OptionItem MinPlayersForGameStateCommand;
     public static OptionItem AnonymousKillerCount;
+    
+    public static OptionItem KillCooldown;
+    public static OptionItem KillDistance;
+    public static OptionItem ImpostorVision;
+    public static OptionItem CrewmateVision;
+    public static OptionItem PlayerSpeed;
+    public static OptionItem NumEmergencyMeetings;
+    public static OptionItem EmergencyCooldown;
+    public static OptionItem DiscussionTime;
+    public static OptionItem VotingTime;
+    public static OptionItem AnonymousVotes;
+    public static OptionItem TaskBarUpdates;
+    public static OptionItem NumCommonTasks;
+    public static OptionItem NumShortTasks;
+    public static OptionItem NumLongTasks;
+    public static OptionItem VisualTasks;
 
     public static OptionItem DisableMeeting;
     public static OptionItem DisableCloseDoor;
@@ -729,20 +750,19 @@ public static class Options
     public static OptionItem AdditionalEmergencyCooldownThreshold;
     public static OptionItem AdditionalEmergencyCooldownTime;
 
-    public static OptionItem DisablePlayerVotedMessage;
-
     // Game Commands
     public static OptionItem EnableAnagramCommand;
     public static OptionItem AnagramLanguage;
     public static OptionItem AnagramWordLength;
     public static OptionItem AnagramDifficulty;
+    public static OptionItem Additional8BallResponses;
+    public static OptionItem UseOGResponses;
 
     public static OptionItem LadderDeath;
     public static OptionItem LadderDeathChance;
 
     public static OptionItem FixFirstKillCooldown;
     public static OptionItem StartingKillCooldown;
-    public static OptionItem FallBackKillCooldownValue;
     public static OptionItem ShieldPersonDiedFirst;
     public static OptionItem GhostCanSeeOtherRoles;
     public static OptionItem GhostCanSeeOtherVotes;
@@ -782,6 +802,7 @@ public static class Options
     public static OptionItem AutoDisplayKillLog;
     public static OptionItem AutoDisplayLastResult;
     private static OptionItem SuffixMode;
+    public static OptionItem HideHostText;
     public static OptionItem HideGameSettings;
     public static OptionItem FormatNameMode;
     public static OptionItem DisableEmojiName;
@@ -799,6 +820,7 @@ public static class Options
     public static OptionItem EveryoneSeesDeadPlayersRoles;
     public static OptionItem UsePhantomBasis;
     public static OptionItem UsePhantomBasisForNKs;
+    public static OptionItem UseJudgeAbilityAsTrigger;
     public static OptionItem UseMeetingShapeshift;
     public static OptionItem UseMeetingShapeshiftForGuessing;
     public static OptionItem AutoKickStart;
@@ -947,7 +969,7 @@ public static class Options
         _ => CustomGameMode.Standard
     };
 
-    public static float DefaultKillCooldown = Main.NormalOptions == null ? FallBackKillCooldownValue?.GetFloat() ?? 25f : Main.NormalOptions.KillCooldown;
+    public static float DefaultKillCooldown = KillCooldown?.GetFloat() ?? 30f;
 
     public static float AdjustedDefaultKillCooldown => !GameStates.InGame
         ? DefaultKillCooldown
@@ -979,6 +1001,7 @@ public static class Options
         GroupAddons();
         LoadUserData();
         Achievements.LoadAllData();
+        CustomSettingsUIPatches.GameOptionsMenuPatches.InitializeSections();
         // OptionShower.LastText = Translator.GetString("Loading");
 
         if (AllCrewRolesHaveVanillaColor.GetBool())
@@ -1057,7 +1080,7 @@ public static class Options
 
             foreach (Command command in Command.AllCommands)
             {
-                string forms = command.CommandForms.TakeWhile(x => x.All(char.IsAscii)).Join(x => $"/{x}", "<br>");
+                string forms = command.CommandForms.TakeWhile(x => x.All(CharHelpers.IsAscii)).Join(x => $"/{x}", "<br>");
                 string description = command.Description;
 
                 string argumentsMarkdown = "";
@@ -1154,7 +1177,7 @@ public static class Options
                     
                     if (values.Count == 0) continue;
                     
-                    string possibleValues = string.Join("<br>", values.Select(x => $"`{x}`"));
+                    string possibleValues = values.Join("<br>", x => $"`{x}`");
                     
                     string defaultValue = option switch
                     {
@@ -1210,7 +1233,11 @@ public static class Options
             if (!Directory.Exists(path))
             {
                 Directory.CreateDirectory(path);
+#if IL2CPP
                 File.WriteAllText(path + "/friendcode#1234.txt", JsonSerializer.Serialize(new UserData { Tag = string.Empty }, new JsonSerializerOptions { WriteIndented = true }));
+#else
+                File.WriteAllText(path + "/friendcode#1234.txt", JsonConvert.SerializeObject(new UserData { Tag = string.Empty }, Formatting.Indented));
+#endif
             }
 
             Errors.Clear();
@@ -1220,7 +1247,11 @@ public static class Options
                 try
                 {
                     string content = File.ReadAllText(file);
+#if IL2CPP
                     var userData = JsonSerializer.Deserialize<UserData>(content);
+#else
+                    var userData = JsonConvert.DeserializeObject<UserData>(content);
+#endif
                     if (userData == null) throw new FormatException($"The data in {file} was not in the correct format.");
                     string fileName = Path.GetFileNameWithoutExtension(file);
                     Main.UserData[fileName] = userData;
@@ -1240,6 +1271,7 @@ public static class Options
         catch (Exception e) { Utils.ThrowException(e); }
     }
 
+    [SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global")]
     public class UserData
     {
         public bool Vip { get; init; }
@@ -1304,6 +1336,8 @@ public static class Options
         MainLoadingText = "Building system settings";
 
         if (IsLoaded) yield break;
+
+        while (!Main.Loaded) yield return null;
 
         OptionSaver.Initialize();
 
@@ -1646,7 +1680,7 @@ public static class Options
 
         MainLoadingText = "Building EHR settings";
 
-        ModLanguage = new StringOptionItem(19308, "ModLanguage", Enum.GetNames<ModLanguages>(), 0, TabGroup.SystemSettings)
+        ModLanguage = new StringOptionItem(19308, "ModLanguage", EnumHelper.GetNames<ModLanguages>(), 0, TabGroup.SystemSettings)
             .SetHeader(true);
 
         KickLowLevelPlayer = new IntegerOptionItem(19300, "KickLowLevelPlayer", new(0, 100, 1), 0, TabGroup.SystemSettings)
@@ -1776,6 +1810,8 @@ public static class Options
 
         SuffixMode = new StringOptionItem(19324, "SuffixMode", SuffixModes, 0, TabGroup.SystemSettings, true)
             .SetHeader(true);
+        HideHostText = new BooleanOptionItem(19331, "HideHostText", false, TabGroup.SystemSettings, true)
+            .SetColor(new Color(0, 0, 255));
 
         HideGameSettings = new BooleanOptionItem(19450, "HideGameSettings", false, TabGroup.SystemSettings);
         DIYGameSettings = new BooleanOptionItem(19471, "DIYGameSettings", false, TabGroup.SystemSettings);
@@ -1820,7 +1856,7 @@ public static class Options
         EnableAutoMessage = new BooleanOptionItem(19429, "EnableAutoMessage", false, TabGroup.SystemSettings)
             .SetHeader(true);
         
-        AutoMessageSendInterval = new IntegerOptionItem(19430, "AutoMessageSendInterval", new(10, 300, 5), 60, TabGroup.SystemSettings)
+        AutoMessageSendInterval = new IntegerOptionItem(19430, "AutoMessageSendInterval", new(10, 600, 5), 60, TabGroup.SystemSettings)
             .SetParent(EnableAutoMessage)
             .SetValueFormat(OptionFormat.Seconds);
 
@@ -1886,6 +1922,78 @@ public static class Options
 
         LoadingPercentage = 65;
         MainLoadingText = "Building game settings";
+
+        new TextOptionItem(100021, "TabGroup.VanillaSettings", TabGroup.GameSettings)
+            .SetGameMode(CustomGameMode.Standard)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue));
+
+        KillCooldown = new FloatOptionItem(20000, nameof(StringNames.GameKillCooldown), new(0f, 600f, 0.5f), 30f, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Seconds)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.KillCooldown = option.GetFloat());
+
+        KillDistance = new StringOptionItem(20001, nameof(StringNames.GameKillDistance), [nameof(StringNames.SettingShort), nameof(StringNames.SettingMedium), nameof(StringNames.SettingLong)], 0, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((_, _, newValue) => Main.NormalOptions.KillDistance = newValue);
+
+        ImpostorVision = new FloatOptionItem(20002, nameof(StringNames.GameImpostorLight), new(0f, 1.5f, 0.05f), 1.3f, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Multiplier)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.ImpostorLightMod = option.GetFloat());
+
+        CrewmateVision = new FloatOptionItem(20003, nameof(StringNames.GameCrewLight), new(0f, 1.5f, 0.05f), 0.5f, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Multiplier)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.CrewLightMod = option.GetFloat());
+
+        PlayerSpeed = new FloatOptionItem(20004, nameof(StringNames.GamePlayerSpeed), new(-3f, 3f, 0.05f), 1.25f, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Multiplier)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.PlayerSpeedMod = option.GetFloat());
+
+        NumEmergencyMeetings = new IntegerOptionItem(20005, nameof(StringNames.GameNumMeetings), new(0, 50, 1), 1, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.NumEmergencyMeetings = option.GetInt());
+
+        EmergencyCooldown = new IntegerOptionItem(20006, nameof(StringNames.GameEmergencyCooldown), new(0, 300, 1), 20, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Seconds)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.EmergencyCooldown = option.GetInt());
+
+        DiscussionTime = new IntegerOptionItem(20007, nameof(StringNames.GameDiscussTime), new(0, 600, 1), 30, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Seconds)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.DiscussionTime = option.GetInt());
+
+        VotingTime = new IntegerOptionItem(20008, nameof(StringNames.GameVotingTime), new(0, 600, 1), 90, TabGroup.GameSettings)
+            .SetValueFormat(OptionFormat.Seconds)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.VotingTime = option.GetInt());
+
+        AnonymousVotes = new BooleanOptionItem(20009, nameof(StringNames.GameAnonymousVotes), true, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.AnonymousVotes = option.GetBool());
+
+        TaskBarUpdates = new StringOptionItem(20010, nameof(StringNames.GameTaskBarMode), [nameof(StringNames.SettingNormalTaskMode), nameof(StringNames.SettingMeetingTaskMode), nameof(StringNames.SettingInvisibleTaskMode)], 1, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((_, _, newValue) => Main.NormalOptions.TaskBarMode = (AmongUs.GameOptions.TaskBarMode)newValue);
+
+        NumCommonTasks = new IntegerOptionItem(20011, nameof(StringNames.GameCommonTasks), new(0, 85, 1), 1, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.NumCommonTasks = option.GetInt());
+
+        NumLongTasks = new IntegerOptionItem(20012, nameof(StringNames.GameLongTasks), new(0, 85, 1), 2, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.NumLongTasks = option.GetInt());
+
+        NumShortTasks = new IntegerOptionItem(20013, nameof(StringNames.GameShortTasks), new(0, 85, 1), 4, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.NumShortTasks = option.GetInt());
+
+        VisualTasks = new BooleanOptionItem(20014, nameof(StringNames.GameVisualTasks), false, TabGroup.GameSettings)
+            .SetColor(new Color32(255, 255, 68, byte.MaxValue))
+            .RegisterUpdateValueEvent((option, _, _) => Main.NormalOptions.VisualTasks = option.GetBool());
+
 
         new TextOptionItem(100023, "MenuTitle.Ejections", TabGroup.GameSettings)
             .SetGameMode(CustomGameMode.Standard)
@@ -2044,7 +2152,7 @@ public static class Options
             .SetColor(new Color32(19, 188, 233, byte.MaxValue));
 
         // Reset Doors Mode
-        DoorsResetMode = new StringOptionItem(22122, "DoorsResetMode", Enum.GetNames<DoorsReset.ResetMode>(), 2, TabGroup.GameSettings)
+        DoorsResetMode = new StringOptionItem(22122, "DoorsResetMode", EnumHelper.GetNames<DoorsReset.ResetMode>(), 2, TabGroup.GameSettings)
             .SetColor(new Color32(19, 188, 233, byte.MaxValue))
             .SetGameMode(CustomGameMode.Standard)
             .SetParent(ResetDoorsEveryTurns);
@@ -2503,7 +2611,12 @@ public static class Options
             .SetParent(UsePhantomBasis)
             .SetColor(new Color32(255, 255, 44, byte.MaxValue));
 
-        UseMeetingShapeshift = new BooleanOptionItem(23865, "UseMeetingShapeshift", true, TabGroup.TaskSettings)
+        UseJudgeAbilityAsTrigger = new BooleanOptionItem(23865, "UseJudgeAbilityAsTrigger", true, TabGroup.TaskSettings)
+            .SetGameMode(CustomGameMode.Standard)
+            .SetHeader(true)
+            .SetColor(Palette.Orange);
+
+        UseMeetingShapeshift = new BooleanOptionItem(23867, "UseMeetingShapeshift", false, TabGroup.TaskSettings)
             .SetGameMode(CustomGameMode.Standard)
             .SetHeader(true)
             .SetColor(Palette.Orange);
@@ -2937,7 +3050,7 @@ public static class Options
 
         var i = 0;
 
-        foreach (GameStateInfo s in Enum.GetValues<GameStateInfo>())
+        foreach (GameStateInfo s in EnumHelper.GetValues<GameStateInfo>())
         {
             GameStateSettings[s] = new BooleanOptionItem(44429 + i, $"GameStateCommand.Show{s}", true, TabGroup.GameSettings)
                 .SetGameMode(CustomGameMode.Standard)
@@ -2981,10 +3094,6 @@ public static class Options
             .SetParent(AdditionalEmergencyCooldown)
             .SetGameMode(CustomGameMode.Standard)
             .SetValueFormat(OptionFormat.Seconds);
-
-        DisablePlayerVotedMessage = new BooleanOptionItem(23512, "DisablePlayerVotedMessage", true, TabGroup.GameSettings)
-            .SetGameMode(CustomGameMode.Standard)
-            .SetColor(new Color32(147, 241, 240, byte.MaxValue));
 
         LoadingPercentage = 95;
 
@@ -3058,6 +3167,12 @@ public static class Options
             .SetParent(EnableAnagramCommand)
             .SetColor(new Color32(100, 220, 255, byte.MaxValue));
 
+        Additional8BallResponses = new BooleanOptionItem(23830, "Additional8BallResponses", false, TabGroup.GameSettings)
+            .SetColor(new Color32(100, 220, 255, byte.MaxValue));
+
+        UseOGResponses = new BooleanOptionItem(23831, "UseOGResponses", true, TabGroup.GameSettings)
+            .SetParent(Additional8BallResponses)
+            .SetColor(new Color32(100, 220, 255, byte.MaxValue));
 
         new TextOptionItem(100028, "MenuTitle.Other", TabGroup.GameSettings)
             .SetHeader(true)
@@ -3077,10 +3192,6 @@ public static class Options
             .SetColor(new Color32(193, 255, 209, byte.MaxValue));
 
         StartingKillCooldown = new FloatOptionItem(23950, "StartingKillCooldown", new(1, 60, 1), 10, TabGroup.GameSettings)
-            .SetColor(new Color32(193, 255, 209, byte.MaxValue))
-            .SetValueFormat(OptionFormat.Seconds);
-
-        FallBackKillCooldownValue = new FloatOptionItem(23951, "KillCooldown", new(0.5f, 60f, 0.5f), 25f, TabGroup.GameSettings)
             .SetColor(new Color32(193, 255, 209, byte.MaxValue))
             .SetValueFormat(OptionFormat.Seconds);
 
@@ -3118,8 +3229,8 @@ public static class Options
             .SetColor(new Color32(193, 255, 209, byte.MaxValue));
 
         IntegrateNaturalDisasters = new BooleanOptionItem(24454, "IntegrateNaturalDisasters", false, TabGroup.GameSettings)
-            .SetColor(new Color32(193, 255, 209, byte.MaxValue))
-            .RegisterUpdateValueEvent((_, _, _) => GameOptionsMenuPatch.ReCreateSettings(TabGroup.GameSettings));
+            .SetHidden(true)
+            .SetColor(new Color32(193, 255, 209, byte.MaxValue));
 
         EnableGameTimeLimit = new BooleanOptionItem(24455, "EnableGameTimeLimit", false, TabGroup.GameSettings)
             .SetColor(new Color32(193, 255, 209, byte.MaxValue))
@@ -3190,7 +3301,8 @@ public static class Options
         id = 68000;
         
         new TextOptionItem(110040, "MenuTitle.AutoFactionMinMaxSettings", TabGroup.SystemSettings)
-            .SetHeader(true);
+            .SetHeader(true)
+            .SetGameMode(CustomGameMode.Standard);
 
         EnableAutoFactionMinMaxSettings = new BooleanOptionItem(id++, "EnableAutoFactionMinMaxSettings", false, TabGroup.SystemSettings)
             .SetHeader(true)
@@ -3283,7 +3395,7 @@ public static class Options
 
         for (var index = 0; index < 20; index++)
         {
-            OptionItem slot = new StringOptionItem(id++, "AutoGMRotationSlot", Enum.GetNames<AutoGMRoationSlotOptions>().Select(x => $"AGMR.{x}").ToArray(), 0, TabGroup.SystemSettings)
+            OptionItem slot = new StringOptionItem(id++, "AutoGMRotationSlot", EnumHelper.GetNames<AutoGMRoationSlotOptions>().Select(x => $"AGMR.{x}").ToArray(), 0, TabGroup.SystemSettings)
                 .SetParent(EnableAutoGMRotation)
                 .SetHeader(index == 0)
                 .AddReplacement(("{index}", (index + 1).ToString()))
@@ -3317,11 +3429,6 @@ public static class Options
 
         for (var index = 1; index <= MaxAutoGMRotationRandomGroups; index++)
         {
-            new TextOptionItem(100031 + index, "MenuTitle.AGMR.RandomGroup", TabGroup.SystemSettings)
-                .SetHeader(true)
-                .SetParent(EnableAutoGMRotation)
-                .AddReplacement(("{index}", index.ToString()));
-
             Dictionary<CustomGameMode, OptionItem> dict = [];
 
             foreach (CustomGameMode customGameMode in Main.CustomGameModeValues[..^1])
@@ -3330,7 +3437,9 @@ public static class Options
                     .SetParent(EnableAutoGMRotation)
                     .SetValueFormat(OptionFormat.Percent)
                     .SetColor(Main.GameModeColors[customGameMode])
-                    .AddReplacement(("{gm}", Translator.GetString($"{customGameMode}")));
+                    .SetHeader(customGameMode == CustomGameMode.Standard)
+                    .AddReplacement(("{gm}", Translator.GetString($"{customGameMode}")))
+                    .AddReplacement(("{index}", index.ToString()));
 
                 dict[customGameMode] = chanceToSelectGMInGroup;
             }
@@ -3346,6 +3455,15 @@ public static class Options
         IsLoaded = true;
 
         PostLoadTasks();
+    }
+
+    public static void SyncVanillaSettings()
+    {
+        foreach (OptionItem optionItem in new[] { KillCooldown, KillDistance, ImpostorVision, CrewmateVision, PlayerSpeed, NumEmergencyMeetings, EmergencyCooldown, DiscussionTime, VotingTime, AnonymousVotes, TaskBarUpdates, NumCommonTasks, NumLongTasks, NumShortTasks, VisualTasks })
+        {
+            int value = optionItem.CurrentValue;
+            optionItem.CallUpdateValueEvent(value, value);
+        }
     }
 
     private static int LastUsedPlayerCount;
@@ -3377,7 +3495,7 @@ public static class Options
             OptionItem.SyncAllOptions();
             
             if (CurrentGameMode == CustomGameMode.Standard)
-                Logger.SendInGame(string.Format(Translator.GetString("AutoFactionMinMaxSettings.Applied"), playerCount, usedPlayerCount, string.Join(", ", new[] { Team.Impostor, Team.Coven, Team.Neutral }.Select(x => $"{Utils.ColorString(x.GetColor(), Translator.GetString($"ShortTeamName.{x}").ToUpper())}: <#ffffff>{usedValues.TeamSettings[x].MinSetting.GetInt()}-{usedValues.TeamSettings[x].MaxSetting.GetInt()}</color>")), usedValues.MinNNKs.GetInt(), usedValues.MaxNNKs.GetInt()));
+                Logger.SendInGame(string.Format(Translator.GetString("AutoFactionMinMaxSettings.Applied"), playerCount, usedPlayerCount, new[] { Team.Impostor, Team.Coven, Team.Neutral }.Join(", ", x => $"{Utils.ColorString(x.GetColor(), Translator.GetString($"ShortTeamName.{x}").ToUpper())}: <#ffffff>{usedValues.TeamSettings[x].MinSetting.GetInt()}-{usedValues.TeamSettings[x].MaxSetting.GetInt()}</color>"), usedValues.MinNNKs.GetInt(), usedValues.MaxNNKs.GetInt()));
 
             LastUsedPlayerCount = usedPlayerCount;
         }

@@ -220,6 +220,13 @@ public class Swapper : RoleBase
         catch (Exception e) { Utils.ThrowException(e); }
     }
 
+    public override bool OnJudge(PlayerControl voter, PlayerControl target)
+    {
+        if (Starspawn.IsDayBreak) return false;
+        SwapMsg(voter, $"/sw {target.PlayerId}");
+        return true;
+    }
+
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
         if (Starspawn.IsDayBreak) return;
@@ -265,7 +272,7 @@ public class Swapper : RoleBase
         {
             __instance.playerStates.ToList().ForEach(x =>
             {
-                Transform swapButton = x.transform.FindChild("ShootButton");
+                Transform swapButton = x.transform.Find("ShootButton");
                 if (swapButton != null) Object.Destroy(swapButton.gameObject);
             });
 
@@ -277,7 +284,7 @@ public class Swapper : RoleBase
     {
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
             if (!pc || !pc.IsAlive()) continue;
 
             GameObject template = pva.Buttons.transform.Find("CancelButton").gameObject;
@@ -286,14 +293,14 @@ public class Swapper : RoleBase
             targetBox.transform.localPosition = new(-0.35f, 0.03f, -1.31f);
             var renderer = targetBox.GetComponent<SpriteRenderer>();
 
-            if (pc.PlayerId == pva.TargetPlayerId && (SwapTargets.Item1 == pc.PlayerId || SwapTargets.Item2 == pc.PlayerId))
+            if (pc.PlayerId == pva.PlayerId && (SwapTargets.Item1 == pc.PlayerId || SwapTargets.Item2 == pc.PlayerId))
                 renderer.sprite = CustomButton.Get("SwapYes");
             else
                 renderer.sprite = CustomButton.Get("SwapNo");
 
             var button = targetBox.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
-            button.OnClick.AddListener((Action)(() => SwapperOnClick(pva.TargetPlayerId, __instance)));
+            button.OnClick.AddListener(() => SwapperOnClick(pva.PlayerId, __instance));
         }
     }
 

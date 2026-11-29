@@ -1,8 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
-using AmongUs.GameOptions;
 using EHR.Modules;
 using EHR.Roles;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace EHR.Gamemodes;
 
 public static class Deathrace
 {
-    private static readonly PowerUp[] AllPowerUp = Enum.GetValues<PowerUp>();
+    private static readonly PowerUp[] AllPowerUp = EnumHelper.GetValues<PowerUp>();
     public static readonly Dictionary<string, HashSet<MapNames>> PlayedMaps = [];
     public static List<SystemTypes> Track = [];
     public static Dictionary<byte, PlayerData> Data = [];
@@ -158,7 +159,7 @@ public static class Deathrace
             .SetColor(color)
             .SetGameMode(gameMode);
 
-        PowerUpSpawnFrequencyOption = new IntegerOptionItem(id++, "Deathrace.PowerUpSpawnFrequencyOption", new(1, 60, 1), 10, tab)
+        PowerUpSpawnFrequencyOption = new IntegerOptionItem(id++, "Deathrace.PowerUpSpawnFrequencyOption", new(1, 60, 1), 15, tab)
             .SetParent(SpawnPowerUpsOption)
             .SetColor(color)
             .SetGameMode(gameMode)
@@ -212,8 +213,6 @@ public static class Deathrace
         SmokeSpeedReduction = SmokeSpeedReductionOption.GetFloat();
         EnergyDrinkSpeedIncreasement = EnergyDrinkSpeedIncreasementOption.GetFloat();
         PowerUpPickupRange = PowerUpPickupRangeOption.GetFloat();
-        
-        Main.AllPlayerSpeed.SetAllValues(Main.MinSpeed);
     }
 
     public static IEnumerator GameStart()
@@ -250,7 +249,7 @@ public static class Deathrace
 
             var track = Track.ToList();
             if (!Clockwise) track.Reverse();
-            players.NotifyPlayers("<#ffffff>" + string.Format(Translator.GetString("Deathrace.Tutorial.Track"), string.Join(" » ", track.ConvertAll(x => Translator.GetString(x.ToString())))), 100f);
+            players.NotifyPlayers("<#ffffff>" + string.Format(Translator.GetString("Deathrace.Tutorial.Track"), track.Join(" » ", x => Translator.GetString(x.ToString()))), 100f);
             yield return new WaitForSecondsRealtime(Track.Count);
             NameNotifyManager.Reset();
 
@@ -260,14 +259,6 @@ public static class Deathrace
                 yield return new WaitForSecondsRealtime(4f);
                 NameNotifyManager.Reset();
             }
-            
-            if (Main.CurrentMap == MapNames.Airship)
-                players.MassTP(new RandomSpawn.AirshipSpawnMap().Positions[Clockwise ? Track[^1] : Track[0]]);
-        }
-        else if (Main.CurrentMap == MapNames.Airship)
-        {
-            yield return new WaitForSecondsRealtime(3f);
-            players.MassTP(new RandomSpawn.AirshipSpawnMap().Positions[Clockwise ? Track[^1] : Track[0]]);
         }
 
         for (var i = 5; i > 0; i--)
@@ -277,11 +268,10 @@ public static class Deathrace
             yield return new WaitForSecondsRealtime(1f);
         }
         
+        players.MassTP(RandomSpawn.SpawnMap.GetSpawnMap().Positions[Clockwise ? Track[^1] : Track[0]]);
+        
         NameNotifyManager.Reset();
         Utils.NotifyRoles();
-        
-        Main.AllPlayerSpeed.SetAllValues(Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod));
-        Utils.SyncAllSettings();
         
         GameGoing = true;
     }
@@ -294,7 +284,7 @@ public static class Deathrace
 
     public static string GetSuffix(PlayerControl seer, PlayerControl target, bool hud)
     {
-        if (!GameGoing || seer.PlayerId != target.PlayerId || (seer.IsHost() && !hud) || !Data.TryGetValue(seer.PlayerId, out var data)) return string.Empty;
+        if (!GameGoing || seer.PlayerId != target.PlayerId || seer.IsHost() && !hud || !Data.TryGetValue(seer.PlayerId, out var data)) return string.Empty;
 
         Suffix.Clear().Append("<#ffffff>");
 
@@ -328,7 +318,7 @@ public static class Deathrace
             Suffix.Append($"\n<#ffff44>{Translator.GetString("Deathrace.VentUse")}</color>");
 
         if (coordinateCheck)
-            Suffix.Append($"\n<#ffff44>{string.Format(Translator.GetString($"Deathrace.CoordinateCheckInfo.{(int)nextRoomType}"), Math.Round(Vector2.Distance(coordinates, seer.Pos()), 1))}</color>");
+            Suffix.Append($"\n<#ffff44>{string.Format(CultureInfo.CurrentCulture, Translator.GetString($"Deathrace.CoordinateCheckInfo.{(int)nextRoomType}"), Math.Round(Vector2.Distance(coordinates, seer.Pos()), 1))}</color>");
 
         if (data.PowerUps.Count > 0)
         {
@@ -394,7 +384,7 @@ public static class Deathrace
 
     public static string GetTaskBarText()
     {
-        return string.Join('\n', Data.Select(x => $"{x.Key.ColoredPlayerName()}: {string.Format(Translator.GetString("Deathrace.Lap"), x.Value.Lap + 1, LapsToWin)}"));
+        return Data.Join('\n', x => $"{x.Key.ColoredPlayerName()}: {string.Format(Translator.GetString("Deathrace.Lap"), x.Value.Lap + 1, LapsToWin)}");
     }
 
     public static void OnCheckMurder(PlayerControl killer, PlayerControl target)
@@ -410,7 +400,7 @@ public static class Deathrace
         LateTask.New(() =>
         {
             if (!target) return;
-            Main.AllPlayerSpeed[target.PlayerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+            Main.AllPlayerSpeed[target.PlayerId] = Options.PlayerSpeed.GetFloat();
             RPC.PlaySoundRPC(target.PlayerId, Sounds.TaskComplete);
             target.MarkDirtySettings();
         }, PowerUpEffectDuration, $"Taser Revert ({Main.AllPlayerNames.GetValueOrDefault(killer.PlayerId, $"ID {killer.PlayerId}")} => {Main.AllPlayerNames.GetValueOrDefault(target.PlayerId, $"ID {target.PlayerId}")})");
@@ -418,7 +408,7 @@ public static class Deathrace
 
     public static bool CanUseVent(PlayerControl pc, int ventId)
     {
-        if (!AmongUsClient.Instance.AmHost || (pc.inVent && pc.GetClosestVent()?.Id == ventId)) return true;
+        if (!AmongUsClient.Instance.AmHost || pc.inVent && pc.GetClosestVent()?.Id == ventId) return true;
         return Data.TryGetValue(pc.PlayerId, out var data) && UsableVentIDs.TryGetValue(Main.CurrentMap, out var dict) && dict.ContainsKey(data.GetNextRoom()) && dict.TryGetValue(data.GetCurrentRoom(), out var vents) && vents.Contains(ventId);
     }
 
@@ -428,7 +418,7 @@ public static class Deathrace
         PowerUp powerUp = data.PowerUps[0];
         pc.RPCPlayCustomSound("Line");
         data.PowerUps.RemoveAt(0);
-        PlayerControl[] playersInRange = FastVector2.GetPlayersInRange(pc.Pos(), PowerUpEffectRange).Without(pc).ToArray();
+        PlayerControl[] playersInRange = FastVector2.GetPlayersInRangeOf(pc, PowerUpEffectRange).ToArray();
 
         switch (powerUp)
         {
@@ -466,7 +456,7 @@ public static class Deathrace
                 
                 LateTask.New(() =>
                 {
-                    if (!pc || Mathf.Approximately(Main.AllPlayerSpeed[pc.PlayerId], Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod)) || Mathf.Approximately(Main.AllPlayerSpeed[pc.PlayerId], Main.MinSpeed)) return;
+                    if (!pc || Mathf.Approximately(Main.AllPlayerSpeed[pc.PlayerId], Options.PlayerSpeed.GetFloat()) || Mathf.Approximately(Main.AllPlayerSpeed[pc.PlayerId], Main.MinSpeed)) return;
                     if (Main.AllPlayerSpeed[pc.PlayerId] < 0f) Main.AllPlayerSpeed[pc.PlayerId] += EnergyDrinkSpeedIncreasement;
                     else Main.AllPlayerSpeed[pc.PlayerId] -= EnergyDrinkSpeedIncreasement;
                     pc.MarkDirtySettings();
@@ -521,6 +511,8 @@ public static class Deathrace
 
     public static class FixedUpdatePatch
     {
+        private static readonly Stopwatch NotifyTimer = new();
+        
         public static void Postfix()
         {
             if (!AmongUsClient.Instance.AmHost || !GameGoing || GameStates.IsEnded) return;
@@ -562,7 +554,7 @@ public static class Deathrace
 
                 SystemTypes currentRoom = data.GetCurrentRoom();
 
-                if ((!room && !coordinateCheck) || (room && room.RoomId == currentRoom))
+                if (!room && !coordinateCheck || room && room.RoomId == currentRoom)
                 {
                     CheckAndNotify(data);
                     continue;
@@ -623,6 +615,12 @@ public static class Deathrace
             }
 
             Data.Remove(removeId);
+
+            if (NotifyTimer.Elapsed.TotalSeconds >= (SpawnPowerUps ? 2 : 1))
+            {
+                NotifyTimer.Reset();
+                Utils.NotifyRoles();
+            }
         }
 
         private static void CheckAndNotify(PlayerData data)
@@ -631,7 +629,7 @@ public static class Deathrace
 
             if (data.LastSuffix != suffix)
             {
-                Utils.NotifyRoles(SpecifySeer: data.Player, SpecifyTarget: data.Player);
+                NotifyTimer.Start();
                 data.LastSuffix = suffix;
             }
         }

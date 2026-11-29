@@ -4,8 +4,8 @@ using System.Linq;
 using EHR.Roles;
 using HarmonyLib;
 using Hazel;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
+using static EHR.Modules.LevelImposterCompatibility;
 
 namespace EHR;
 
@@ -38,6 +38,33 @@ internal static class DisableDevice
         ["SubmergedRightAdmin"] = new(-7.07f, 10.16f),
         ["SubmergedCamera"] = new(-3.41f, -34.56f)
     };
+
+    public static void AddCustomDevicesPos()
+    {
+        var keysToRemove = DevicePos.Keys
+            .Where(k => k.StartsWith("LI", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var key in keysToRemove)
+            DevicePos.Remove(key);
+
+        int adminId = 0;
+        int cameraId = 0;
+        int binoId = 0;
+        int vitalId = 0;
+
+        foreach (var admin in AllAdminTables)
+            DevicePos[$"LIAdmin{adminId++}"] = admin.transform.position;
+
+        foreach (var camera in AllCameraPanels)
+            DevicePos[$"LICamera{cameraId++}"] = camera.transform.position;
+
+        foreach (var bino in AllBinoculars)
+            DevicePos[$"LIBinocular{binoId++}"] = bino.transform.position;
+
+        foreach (var vital in AllVitals)
+            DevicePos[$"LIVital{vitalId++}"] = vital.transform.position;
+    }
 
     private static bool DoDisable => Options.DisableDevices.GetBool();
 
@@ -78,10 +105,10 @@ internal static class DisableDevice
             var mapId = Main.NormalOptions.MapId;
             Vector2 PlayerPos = pc.Pos();
 
-            bool ignore = (Options.DisableDevicesIgnoreImpostors.GetBool() && pc.Is(CustomRoleTypes.Impostor)) ||
-                          (Options.DisableDevicesIgnoreNeutrals.GetBool() && pc.Is(CustomRoleTypes.Neutral)) ||
-                          (Options.DisableDevicesIgnoreCrewmates.GetBool() && pc.Is(CustomRoleTypes.Crewmate)) ||
-                          (Options.DisableDevicesIgnoreAfterAnyoneDied.GetBool() && GameStates.AlreadyDied);
+            bool ignore = Options.DisableDevicesIgnoreImpostors.GetBool() && pc.Is(CustomRoleTypes.Impostor) ||
+                          Options.DisableDevicesIgnoreNeutrals.GetBool() && pc.Is(CustomRoleTypes.Neutral) ||
+                          Options.DisableDevicesIgnoreCrewmates.GetBool() && pc.Is(CustomRoleTypes.Crewmate) ||
+                          Options.DisableDevicesIgnoreAfterAnyoneDied.GetBool() && GameStates.AlreadyDied;
 
             ignore &= !rogueForce;
 
@@ -166,6 +193,8 @@ public class RemoveDisableDevicesPatch
 {
     public static void Postfix()
     {
+        if (Main.LIMap) LateTask.New(() => DisableDevice.AddCustomDevicesPos(), 10f, "DisableDevice");
+
         bool rogueForce = Rogue.On && Main.PlayerStates.Values.Any(x => x.Role is Rogue { DisableDevices: true });
         if (!Options.DisableDevices.GetBool() && !rogueForce) return;
 
@@ -179,14 +208,14 @@ public class RemoveDisableDevicesPatch
 
         bool ignore = player.Is(CustomRoles.GM) ||
                       !player.IsAlive() ||
-                      (Options.DisableDevicesIgnoreImpostors.GetBool() && player.Is(CustomRoleTypes.Impostor)) ||
-                      (Options.DisableDevicesIgnoreNeutrals.GetBool() && player.Is(CustomRoleTypes.Neutral)) ||
-                      (Options.DisableDevicesIgnoreCrewmates.GetBool() && player.Is(CustomRoleTypes.Crewmate)) ||
-                      (Options.DisableDevicesIgnoreAfterAnyoneDied.GetBool() && GameStates.AlreadyDied);
+                      Options.DisableDevicesIgnoreImpostors.GetBool() && player.Is(CustomRoleTypes.Impostor) ||
+                      Options.DisableDevicesIgnoreNeutrals.GetBool() && player.Is(CustomRoleTypes.Neutral) ||
+                      Options.DisableDevicesIgnoreCrewmates.GetBool() && player.Is(CustomRoleTypes.Crewmate) ||
+                      Options.DisableDevicesIgnoreAfterAnyoneDied.GetBool() && GameStates.AlreadyDied;
 
         ignore &= !rogueForce;
-        Il2CppArrayBase<MapConsole> admins = Object.FindObjectsOfType<MapConsole>(true);
-        Il2CppArrayBase<SystemConsole> consoles = Object.FindObjectsOfType<SystemConsole>(true);
+        var admins = Object.FindObjectsOfType<MapConsole>(true);
+        var consoles = Object.FindObjectsOfType<SystemConsole>(true);
         if (admins == null || consoles == null) return;
 
         switch (Main.NormalOptions.MapId)
@@ -209,8 +238,8 @@ public class RemoveDisableDevicesPatch
             case 4:
                 admins.Do(x =>
                 {
-                    if ((Options.DisableAirshipCockpitAdmin.GetBool() && x.name == "panel_cockpit_map") ||
-                        (Options.DisableAirshipRecordsAdmin.GetBool() && x.name == "records_admin_map") || rogueForce)
+                    if (Options.DisableAirshipCockpitAdmin.GetBool() && x.name == "panel_cockpit_map" ||
+                        Options.DisableAirshipRecordsAdmin.GetBool() && x.name == "records_admin_map" || rogueForce)
                         x.gameObject.GetComponent<BoxCollider2D>().enabled = ignore;
                 });
 

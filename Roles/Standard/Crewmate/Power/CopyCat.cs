@@ -97,7 +97,7 @@ public class CopyCat : RoleBase
         Main.PlayerStates[CopyCatPC.PlayerId].Role = this;
         SetKillCooldown(CopyCatPC.PlayerId);
         CopyCatPC.SetAbilityUseLimit(TempLimit);
-        CopyCatPC.SyncSettings();
+        CopyCatPC.MarkDirtySettings();
     }
 
     public static void ResetRoles()
@@ -135,7 +135,7 @@ public class CopyCat : RoleBase
                 CustomRoles.Workaholic or CustomRoles.Pawn => CustomRoles.Snitch,
                 CustomRoles.Sunnyboy or CustomRoles.Fabricator => new[] {CustomRoles.Doctor, CustomRoles.ScientistEHR}.RandomElement(),
                 CustomRoles.Vindicator or CustomRoles.Pickpocket => CustomRoles.Mayor,
-                CustomRoles.Councillor or CustomRoles.Magistrate => CustomRoles.Judge,
+                CustomRoles.Councillor or CustomRoles.Magistrate => CustomRoles.Prosecutor,
                 CustomRoles.EvilGuesser or CustomRoles.Doomsayer or CustomRoles.NecroGuesser or CustomRoles.Augur => CustomRoles.NiceGuesser,
                 CustomRoles.Vengeance => CustomRoles.Adrenaline,
                 CustomRoles.Occultist => CustomRoles.Altruist,
@@ -186,7 +186,7 @@ public class CopyCat : RoleBase
             pc.SetAbilityUseLimit(tpc.GetAbilityUseLimit());
 
             pc.Notify(string.Format(GetString("CopyCatRoleChange"), Utils.GetRoleName(role)));
-            pc.SyncSettings();
+            pc.MarkDirtySettings();
 
             LateTask.New(() => pc.SetKillCooldown(), 0.2f, log: false);
             return false;

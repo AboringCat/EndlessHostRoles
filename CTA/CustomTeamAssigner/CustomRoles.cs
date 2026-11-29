@@ -118,9 +118,11 @@ public enum CustomRoles
     Swooper,
     Stealth,
     TimeThief,
+    Transposer,
     Trapster,
     Trickster,
     Twister,
+    Tyrant,
     Undertaker,
     Vampire,
     Venerer,
@@ -142,6 +144,8 @@ public enum CustomRoles
     Scientist,
     Tracker,
     Detective,
+    Judge,
+    SpiritGuide,
 
     // Vanilla Remakes
     CrewmateEHR,
@@ -151,6 +155,8 @@ public enum CustomRoles
     ScientistEHR,
     TrackerEHR,
     DetectiveEHR,
+    JudgeEHR,
+    SpiritGuideEHR,
 
     // Crewmates
 
@@ -199,6 +205,7 @@ public enum CustomRoles
     Electric,
     Enigma,
     Escort,
+    Evader,
     Express,
     Farmer,
     Forensic,
@@ -221,7 +228,6 @@ public enum CustomRoles
     Inquisitor,
     Jailor,
     Journalist,
-    Judge,
     LazyGuy,
     Leery,
     Lighter,
@@ -252,6 +258,7 @@ public enum CustomRoles
     Perceiver,
     PortalMaker,
     President,
+    Prosecutor,
     Psychic,
     Rabbit,
     Randomizer,
@@ -445,6 +452,7 @@ public enum CustomRoles
     SpellCaster,
     Summoner,
     Timelord,
+    Tundra,
     VoodooMaster,
     Wyrd,
 
@@ -538,6 +546,7 @@ public enum CustomRoles
     Blocked,
     Bloodlust,
     Bloodmoon, // Ghost role
+    Bluetooth,
     Busy,
     Charmed,
     Circumvent,
@@ -552,6 +561,7 @@ public enum CustomRoles
     Damocles,
     Deadlined,
     DeadlyQuota,
+    Degraded,
     Disco,
     Diseased,
     Disregarded,
@@ -578,6 +588,7 @@ public enum CustomRoles
     Haste,
     Haunter, // Ghost role
     Hidden,
+    Influencer, // SpiritGuide - Ghost role
     Insane,
     Introvert,
     Knighted,
@@ -605,6 +616,7 @@ public enum CustomRoles
     Sleep,
     Phantasm, // Ghost role
     Physicist,
+    Priority,
     Rascal,
     Reach,
     Rookie,
@@ -627,6 +639,7 @@ public enum CustomRoles
     Tiebreaker,
     Tired,
     Torch,
+    Transfer,
     Truant,
     Unbound,
     Undead,

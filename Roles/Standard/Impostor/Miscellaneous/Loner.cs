@@ -1,5 +1,4 @@
-﻿using System;
-using System.Linq;
+﻿using System.Linq;
 using EHR.Modules;
 using UnityEngine;
 using static EHR.Translator;
@@ -34,23 +33,34 @@ public class Loner : RoleBase
         Done = false;
     }
 
-    public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
+    public override bool OnVote(PlayerControl voter, PlayerControl target)
     {
-        if (Starspawn.IsDayBreak) return;
-        if (shapeshifter == null || target == null || shapeshifter.PlayerId == target.PlayerId || Done) return;
+        return Options.UseJudgeAbilityAsTrigger.GetBool() || Options.UseMeetingShapeshift.GetBool() ? base.OnVote(voter, target) : OnJudge(voter, target);
+    }
+
+    public override bool OnJudge(PlayerControl pc, PlayerControl target)
+    {
+        if (Starspawn.IsDayBreak) return false;
+        if (pc == null || target == null || pc.PlayerId == target.PlayerId || Done) return false;
 
         PickedPlayer = target.PlayerId;
         PickedRole = Main.CustomRoleValues.Where(x => x.IsImpostor() && !x.IsVanilla() && !CustomRoleSelector.RoleResult.ContainsValue(x) && x.GetMode() != 0).RandomElement();
         if (PickedRole == CustomRoles.Crewmate) PickedRole = CustomRoles.ImpostorEHR;
 
-        Utils.SendMessage("\n", shapeshifter.PlayerId, string.Format(Translator.GetString("Loner.Picked"), PickedPlayer.ColoredPlayerName(), PickedRole.ToColoredString()), importance: MessageImportance.High);
+        Utils.SendMessage("\n", pc.PlayerId, string.Format(GetString("Loner.Picked"), PickedPlayer.ColoredPlayerName(), PickedRole.ToColoredString()), importance: MessageImportance.High);
+        return true;
+    }
+
+    public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
+    {
+        OnJudge(shapeshifter, target);
     }
 
     public override void AfterMeetingTasks()
     {
         var pc = PickedPlayer.GetPlayer();
 
-        if (!Done && PickedPlayer != byte.MaxValue && PickedRole != CustomRoles.Crewmate && pc != null)
+        if (!Done && PickedPlayer != byte.MaxValue && PickedRole != CustomRoles.Crewmate && pc)
         {
             Done = true;
             pc.RpcSetCustomRole(PickedRole);
@@ -62,7 +72,7 @@ public class Loner : RoleBase
     {
         foreach (PlayerVoteArea pva in __instance.playerStates)
         {
-            PlayerControl pc = Utils.GetPlayerById(pva.TargetPlayerId);
+            PlayerControl pc = Utils.GetPlayerById(pva.PlayerId);
             if (!pc || !pc.IsAlive()) continue;
 
             GameObject template = pva.Buttons.transform.Find("CancelButton").gameObject;
@@ -73,7 +83,7 @@ public class Loner : RoleBase
             renderer.sprite = Utils.LoadSprite("EHR.Resources.Images.Skills.Sidekick.png", 160f);
             var button = targetBox.GetComponent<PassiveButton>();
             button.OnClick.RemoveAllListeners();
-            button.OnClick.AddListener((Action)(() => GuessManager.GuesserOnClick(pva.TargetPlayerId, __instance, true)));
+            button.OnClick.AddListener(() => GuessManager.GuesserOnClick(pva.PlayerId, __instance, true));
         }
     }
 

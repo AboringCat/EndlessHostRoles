@@ -5,7 +5,9 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using AmongUs.Data;
+#if IL2CPP
 using AmongUs.GameOptions;
+#endif
 using AmongUs.InnerNet.GameDataMessages;
 using EHR.Gamemodes;
 using EHR.Modules;
@@ -79,7 +81,11 @@ internal static class OnGameJoinedPatch
 
             if (Main.NormalOptions?.KillCooldown == 0f) Main.NormalOptions.KillCooldown = Main.LastKillCooldown.Value;
 
-            AURoleOptions.SetOpt(Main.NormalOptions?.CastFast<IGameOptions>());
+#if IL2CPP
+            AURoleOptions.SetOpt(Main.NormalOptions.CastFast<IGameOptions>());
+#else
+            AURoleOptions.SetOpt(Main.NormalOptions);
+#endif
             if (AURoleOptions.ShapeshifterCooldown == 0f) AURoleOptions.ShapeshifterCooldown = Main.LastShapeshifterCooldown.Value;
 
             LateTask.New(() =>
@@ -87,6 +93,7 @@ internal static class OnGameJoinedPatch
                 JoiningGame = false;
                 
                 Main.RealOptionsData?.Restore(GameOptionsManager.Instance.CurrentGameOptions);
+                Options.SyncVanillaSettings();
 
                 Options.AutoSetFactionMinMaxSettings();
 
@@ -105,12 +112,6 @@ internal static class OnGameJoinedPatch
 
                 //Main.Instance.StartCoroutine(OptionShower.GetText());
             }, 2f, "OnGameJoinedPatch");
-
-            LateTask.New(() =>
-            {
-                if (Main.NormalOptions != null && Mathf.Approximately(Main.NormalOptions.KillCooldown, 25f))
-                    Main.NormalOptions.KillCooldown = Options.FallBackKillCooldownValue?.GetFloat() ?? 25f;
-            }, 5f, log: false);
 
             Main.SetRoles = [];
             Main.SetAddOns = [];
@@ -227,7 +228,7 @@ internal static class OnGameJoinedPatch
                     float timer;
                     if (nextGM != CustomGameMode.All) timer = 0f;
                     else if (Options.AutoGMPollCommandAfterJoin.GetBool()) timer = Options.AutoGMPollCommandCooldown.GetInt() - 10;
-                    else if (Main.AutoStart.Value) timer = (Options.MinWaitAutoStart.GetFloat() * 60) - 65;
+                    else if (Main.AutoStart.Value) timer = Options.MinWaitAutoStart.GetFloat() * 60 - 70;
                     else timer = 30f;
 
                     Logger.Info($"Auto GM Rotation timer: {timer}", "Auto GM Rotation");
@@ -490,7 +491,7 @@ internal static class OnPlayerJoinedPatch
             {
                 if (!AmongUsClient.Instance.AmHost) return;
 
-                if (Options.KickSlowJoiningPlayers.GetBool() && ((!client.IsDisconnected() && client.Character.Data.IsIncomplete) || ((client.Character.Data.DefaultOutfit.ColorId < 0 || Palette.PlayerColors.Length <= client.Character.Data.DefaultOutfit.ColorId) && PlayerControl.AllPlayerControls.Count <= 15)))
+                if (Options.KickSlowJoiningPlayers.GetBool() && (!client.IsDisconnected() && client.Character.Data.IsIncomplete || (client.Character.Data.DefaultOutfit.ColorId < 0 || Palette.PlayerColors.Length <= client.Character.Data.DefaultOutfit.ColorId) && PlayerControl.AllPlayerControls.Count <= 15))
                 {
                     Logger.SendInGame(GetString("Error.InvalidColor") + $" {client.Id}/{client.PlayerName}", Color.yellow);
                     AmongUsClient.Instance.KickPlayer(client.Id, false);
@@ -655,7 +656,11 @@ internal static class OnPlayerLeftPatch
                         if (GameStates.IsOnlineGame)
                         {
                             var message = new DespawnGameDataMessage(netid);
+#if IL2CPP
                             AmongUsClient.Instance.LateBroadcastReliableMessage(message.CastFast<IGameDataMessage>());
+#else
+                            AmongUsClient.Instance.LateBroadcastReliableMessage(message);
+#endif
                         }
 
                         if (GameStates.IsLobby)
@@ -691,6 +696,7 @@ internal static class InnerNetClientSpawnPatch
 
         Logger.Msg($"Spawn player data: ID {client?.Character?.PlayerId}: {client?.PlayerName}", "CreatePlayer");
         Main.ForceRebuildCachesPlayerControls();
+        Utils.UpdatePlayerIdCache();
 
         if (client == null || !client.Character // client is null
                            || client.ColorId < 0 || Palette.PlayerColors.Length <= client.ColorId) // invalid client color
@@ -888,7 +894,7 @@ internal static class NetworkedPlayerInfoInitPatch
 {
     public static void Postfix(NetworkedPlayerInfo __instance)
     {
-        foreach (Il2CppSystem.Collections.Generic.KeyValuePair<PlayerOutfitType, NetworkedPlayerInfo.PlayerOutfit> outfit in __instance.Outfits)
+        foreach (var outfit in __instance.Outfits)
         {
             if (outfit.Value != null)
             {

@@ -37,6 +37,11 @@ public class Inquisitor : RoleBase
 
     public override bool OnVote(PlayerControl voter, PlayerControl target)
     {
+        return Options.UseJudgeAbilityAsTrigger.GetBool() || Options.UseMeetingShapeshift.GetBool() ? base.OnVote(voter, target) : OnJudge(voter, target);
+    }
+
+    public override bool OnJudge(PlayerControl voter, PlayerControl target)
+    {
         if (Starspawn.IsDayBreak) return false;
         if (!voter || !target || voter.PlayerId == target.PlayerId || Main.DontCancelVoteList.Contains(voter.PlayerId)) return false;
 
@@ -55,9 +60,9 @@ public class Inquisitor : RoleBase
         if (knownRoles.Count <= 1)
             result = Translator.GetString("InquisitorNoInfo");
         else if (KnowExactRolesAfterTasksFinished.GetBool() && voter.GetTaskState().IsTaskFinished)
-            result = string.Join('\n', knownRoles.ConvertAll(x => $"{x.Id.ColoredPlayerName()}: {x.Role.ToColoredString()}"));
+            result = knownRoles.Join('\n', x => $"{x.Id.ColoredPlayerName()}: {x.Role.ToColoredString()}");
         else
-            result = string.Join(", ", knownRoles.ConvertAll(x => x.Id.ColoredPlayerName()));
+            result = knownRoles.Join(", ", x => x.Id.ColoredPlayerName());
         
         Utils.SendMessage("\n", voter.PlayerId, string.Format(Translator.GetString("InquisitorVoteResult"), target.PlayerId.ColoredPlayerName(), result), importance: MessageImportance.High);
         
@@ -68,6 +73,6 @@ public class Inquisitor : RoleBase
 
     public override void OnMeetingShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        OnVote(shapeshifter, target);
+        OnJudge(shapeshifter, target);
     }
 }

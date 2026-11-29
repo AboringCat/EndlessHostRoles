@@ -2,7 +2,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using EHR.Modules;
+#if IL2CPP
 using BepInEx.Unity.IL2CPP.Utils.Collections;
+#endif
 using EHR.Roles;
 using HarmonyLib;
 using TMPro;
@@ -46,20 +49,24 @@ public static class LobbyViewSettingsPanePatch
     [HarmonyPostfix]
     public static void Awake_Postfix(LobbyViewSettingsPane __instance)
     {
+#if IL2CPP
         __instance.StartCoroutine(CoAwakeViwer().WrapToIl2Cpp());
+#else
+        __instance.StartCoroutine(CoAwakeViwer());
+#endif
         return;
 
         IEnumerator CoAwakeViwer()
         {
-            Transform background = __instance.transform.FindChild("Background");
-            Transform backgroundShine = __instance.transform.FindChild("Background Shine");
+            Transform background = __instance.transform.Find("Background");
+            Transform backgroundShine = __instance.transform.Find("Background Shine");
             Transform gameModeTextTransform = __instance.gameModeText.transform;
-            Transform divider = __instance.transform.FindChild("Divider");
-            Transform tabBackground = __instance.transform.FindChild("TabBackground");
-            Transform headerImage = __instance.transform.FindChild("HeaderImage");
-            Transform overviewTab = __instance.transform.FindChild("OverviewTab");
-            Transform roleTab = __instance.transform.FindChild("RolesTabs");
-            Transform mainAreaTransform = __instance.transform.FindChild("MainArea");
+            Transform divider = __instance.transform.Find("Divider");
+            Transform tabBackground = __instance.transform.Find("TabBackground");
+            Transform headerImage = __instance.transform.Find("HeaderImage");
+            Transform overviewTab = __instance.transform.Find("OverviewTab");
+            Transform roleTab = __instance.transform.Find("RolesTabs");
+            Transform mainAreaTransform = __instance.transform.Find("MainArea");
             Transform maskBg = __instance.backgroundMask.transform;
 
             yield return null;
@@ -115,7 +122,7 @@ public static class LobbyViewSettingsPanePatch
             //labelBackground.color = new(0.6f, 0.6f, 0.6f); // Also changed vanilla label background
 
             // Change value size
-            Transform spritePanel = viewSettingsInfoPanel.transform.FindChild("Value")?.transform.FindChild("Sprite");
+            Transform spritePanel = viewSettingsInfoPanel.transform.Find("Value")?.transform.Find("Sprite");
             spritePanel.localPosition = new(2f, 0f, 0);
             spritePanel.localScale = new(0.35f, 0.6f, 1f);
 
@@ -137,7 +144,7 @@ public static class LobbyViewSettingsPanePatch
 
             yield return null;
 
-            __instance.transform.FindChild("ClickToClose").transform.FindChild("IgnoreClose").localScale = new(1f, 2f, 1f);
+            __instance.transform.Find("ClickToClose").transform.Find("IgnoreClose").localScale = new(1f, 2f, 1f);
 
             // #### Set colors for vanilla setting tab ####
             __instance.taskTabButton.activeTextColor = __instance.taskTabButton.inactiveTextColor = Color.white;
@@ -146,9 +153,9 @@ public static class LobbyViewSettingsPanePatch
             __instance.taskTabButton.activeSprites.GetComponent<SpriteRenderer>().color = new(0.2f, 0.2f, 0.2f);
             __instance.taskTabButton.selectedSprites.GetComponent<SpriteRenderer>().color = new(0.1f, 0.1f, 0.1f);
             __instance.taskTabButton.inactiveSprites.GetComponent<SpriteRenderer>().sprite = Utils.LoadSprite("EHR.Resources.Images.DefaultPlate.png", 135f);
-            __instance.taskTabButton.inactiveSprites.transform.FindChild("Shine").gameObject.SetActive(false);
-            __instance.taskTabButton.activeSprites.transform.FindChild("Shine").gameObject.SetActive(false);
-            __instance.taskTabButton.selectedSprites.transform.FindChild("Shine").gameObject.SetActive(false);
+            __instance.taskTabButton.inactiveSprites.transform.Find("Shine").gameObject.SetActive(false);
+            __instance.taskTabButton.activeSprites.transform.Find("Shine").gameObject.SetActive(false);
+            __instance.taskTabButton.selectedSprites.transform.Find("Shine").gameObject.SetActive(false);
             yield return null;
 
             // #### Set colors for role tab ####
@@ -160,9 +167,9 @@ public static class LobbyViewSettingsPanePatch
             __instance.rolesTabButton.inactiveSprites.GetComponent<SpriteRenderer>().sprite = Utils.LoadSprite("EHR.Resources.Images.DefaultPlate.png", 135f);
             //__instance.rolesTabButton.activeSprites.GetComponent<SpriteRenderer>().sprite = CustomButton.Get("GuessPlate");
             //__instance.rolesTabButton.selectedSprites.GetComponent<SpriteRenderer>().sprite = CustomButton.Get("GuessPlate");
-            __instance.rolesTabButton.inactiveSprites.transform.FindChild("Shine").gameObject.SetActive(false);
-            __instance.rolesTabButton.activeSprites.transform.FindChild("Shine").gameObject.SetActive(false);
-            __instance.rolesTabButton.selectedSprites.transform.FindChild("Shine").gameObject.SetActive(false);
+            __instance.rolesTabButton.inactiveSprites.transform.Find("Shine").gameObject.SetActive(false);
+            __instance.rolesTabButton.activeSprites.transform.Find("Shine").gameObject.SetActive(false);
+            __instance.rolesTabButton.selectedSprites.transform.Find("Shine").gameObject.SetActive(false);
             yield return null;
 
             // #### Patch info panel role origin ####
@@ -195,11 +202,11 @@ public static class LobbyViewSettingsPanePatch
             panelRole.chanceText.outlineColor = Color.black;
             panelRole.chanceText.outlineWidth = 0.26f;
             panelRole.chanceText.color = Color.white;
-            Transform child = panelRole.transform.FindChild("Chance");
+            Transform child = panelRole.transform.Find("Chance");
             if (child) child.localPosition = new(2.5f, -0.02f, -1f);
 
             // Max count sprite
-            Transform transform = panelRole.transform.FindChild("Value");
+            Transform transform = panelRole.transform.Find("Value");
             if (transform) transform.localPosition = new(0.35f, -0.02f, -1f);
 
             // Max count value
@@ -264,7 +271,7 @@ public static class LobbyViewSettingsPanePatch
             ShowOnlyEnabledRolesButton.selectedSprites.GetComponent<SpriteRenderer>().color = Color.cyan;
 
             ShowOnlyEnabledRolesButton.OnClick = new();
-            ShowOnlyEnabledRolesButton.OnClick.AddListener((Action)(() =>
+            ShowOnlyEnabledRolesButton.OnClick.AddListener(() =>
             {
                 OnlyEnabledRoles = !OnlyEnabledRoles;
 
@@ -275,7 +282,7 @@ public static class LobbyViewSettingsPanePatch
                 ShowOnlyEnabledRolesButton.SelectButton(OnlyEnabledRoles);
 
                 __instance.ReDrawTab(LastTabPressed);
-            }));
+            });
 
             ShowOnlyEnabledRolesButton.SelectButton(OnlyEnabledRoles);
             ShowOnlyEnabledRolesButton.transform.localScale = new Vector3(0.8f, 0.8f, 1f);
@@ -293,24 +300,24 @@ public static class LobbyViewSettingsPanePatch
             rightButton.transform.localScale = new Vector3(3f, 3f, 2f);
             rightButton.name = "RightButtonArrow";
 
-            var rightButtonInactiveSprite = rightButton.transform.FindChild("Normal").GetComponentInChildren<SpriteRenderer>();
+            var rightButtonInactiveSprite = rightButton.transform.Find("Normal").GetComponentInChildren<SpriteRenderer>();
             rightButtonInactiveSprite.transform.localPosition = new Vector3(0f, 0f, 0.3f);
             rightButtonInactiveSprite.sprite = Utils.LoadSprite("EHR.Resources.Images.InactiveNextButton.png", 100f);
 
-            var rightButtonActiveSprite = rightButton.transform.FindChild("Hover").GetComponentInChildren<SpriteRenderer>();
+            var rightButtonActiveSprite = rightButton.transform.Find("Hover").GetComponentInChildren<SpriteRenderer>();
             rightButtonActiveSprite.transform.localPosition = new Vector3(0f, 0f, 0.3f);
             rightButtonActiveSprite.sprite = Utils.LoadSprite("EHR.Resources.Images.ActiveNextButton.png", 100f);
 
             var rightPassiveButton = rightButton.gameObject.GetComponent<PassiveButton>();
             rightPassiveButton.OnClick = new();
-            rightPassiveButton.OnClick.AddListener((Action)(() =>
+            rightPassiveButton.OnClick.AddListener(() =>
             {
                 LastGameModeSelected++;
                 CustomGameMode[] enumGameModes = Main.CustomGameModeValues[..^1];
                 if ((int)LastGameModeSelected > enumGameModes.Length)
                     LastGameModeSelected = CustomGameMode.Standard;
                 __instance.ChangeTab(VanillaSettingsTabName);
-            }));
+            });
             yield return null;
 
             // Create left arrow button
@@ -318,19 +325,19 @@ public static class LobbyViewSettingsPanePatch
             leftButton.transform.localPosition = new Vector3(-6.4f, 3.85f, -2f);
             leftButton.name = "LeftButtonArrow";
             // flip button
-            leftButton.transform.FindChild("Normal").gameObject.GetComponentInChildren<SpriteRenderer>().flipX = true;
-            leftButton.transform.FindChild("Hover").gameObject.GetComponentInChildren<SpriteRenderer>().flipX = true;
+            leftButton.transform.Find("Normal").gameObject.GetComponentInChildren<SpriteRenderer>().flipX = true;
+            leftButton.transform.Find("Hover").gameObject.GetComponentInChildren<SpriteRenderer>().flipX = true;
 
             var leftButtonPassiveButton = leftButton.gameObject.GetComponent<PassiveButton>();
             leftButtonPassiveButton.OnClick = new();
-            leftButtonPassiveButton.OnClick.AddListener((Action)(() =>
+            leftButtonPassiveButton.OnClick.AddListener(() =>
             {
                 LastGameModeSelected--;
                 CustomGameMode[] enumGameModes = Main.CustomGameModeValues[..^1];
                 if ((int)LastGameModeSelected < 0x01)
                     LastGameModeSelected = (CustomGameMode)enumGameModes.Length;
                 __instance.ChangeTab(VanillaSettingsTabName);
-            }));
+            });
             yield return null;
 
 
@@ -375,7 +382,7 @@ public static class LobbyViewSettingsPanePatch
                         cloneSettingTabButton.selectedSprites.GetComponent<SpriteRenderer>().color = color;
 
                         cloneSettingTabButton.OnClick = new();
-                        cloneSettingTabButton.OnClick.AddListener((Action)(() => { __instance.ChangeTab(stringName); }));
+                        cloneSettingTabButton.OnClick.AddListener(() => { __instance.ChangeTab(stringName); });
 
                         TabButtons[stringName] = cloneSettingTabButton;
                         AllTabButtons[tabGroup] = cloneSettingTabButton;
@@ -414,7 +421,7 @@ public static class LobbyViewSettingsPanePatch
                         cloneRoleTabButton.selectedSprites.GetComponent<SpriteRenderer>().color = color;
 
                         cloneRoleTabButton.OnClick = new();
-                        cloneRoleTabButton.OnClick.AddListener((Action)(() => { __instance.ChangeTab(stringName); }));
+                        cloneRoleTabButton.OnClick.AddListener(() => { __instance.ChangeTab(stringName); });
 
                         TabButtons[stringName] = cloneRoleTabButton;
                         AllTabButtons[tabGroup] = cloneRoleTabButton;
@@ -604,7 +611,11 @@ public static class LobbyViewSettingsPanePatch
             ShowOnlyEnabledRolesButton.gameObject.SetActive(false);
 
         if (OptionsCoroutine != null) viewSettings.StopCoroutine(OptionsCoroutine);
+#if IL2CPP
         OptionsCoroutine = viewSettings.StartCoroutine(CoDrawOptions().WrapToIl2Cpp());
+#else
+        OptionsCoroutine = viewSettings.StartCoroutine(CoDrawOptions());
+#endif
         return;
 
         IEnumerator CoDrawOptions()
@@ -612,7 +623,7 @@ public static class LobbyViewSettingsPanePatch
             foreach (OptionItem option in OptionItem.AllOptions)
             {
                 if (option.Tab != tabName) continue;
-                BaseGameSetting data = GameOptionsMenuPatch.GetSetting(option);
+                BaseGameSetting data = GetSetting(option);
 
                 bool enabledOrNotCollapsed = !option.IsCurrentlyHidden(true) && AllParentsEnabledAndVisible(option.Parent);
 
@@ -638,11 +649,11 @@ public static class LobbyViewSettingsPanePatch
                     chmButton.OnMouseOver = new();
                     chmButton.OnMouseOut = new();
                     chmButton.OnClick = new();
-                    chmButton.OnClick.AddListener((Action)(() =>
+                    chmButton.OnClick.AddListener(() =>
                     {
                         toi.CollapsesSection = !toi.CollapsesSection;
                         viewSettings.ReDrawTab(LastTabPressed);
-                    }));
+                    });
                     chmButton.SetButtonEnableState(true);
                     categoryHeaderMasked.gameObject.SetActive(enabledOrNotCollapsed);
 
@@ -775,7 +786,11 @@ public static class LobbyViewSettingsPanePatch
         }
 
         if (RoleListCoroutine != null) viewSettings.StopCoroutine(RoleListCoroutine);
+#if IL2CPP
         RoleListCoroutine = viewSettings.StartCoroutine(CoDrawRoleList().WrapToIl2Cpp());
+#else
+        RoleListCoroutine = viewSettings.StartCoroutine(CoDrawRoleList());
+#endif
         return;
 
         IEnumerator CoDrawRoleList()
@@ -786,8 +801,8 @@ public static class LobbyViewSettingsPanePatch
                 if (option.GameMode is not CustomGameMode.All && option.GameMode != LastGameModeSelected) continue;
 
                 bool enabledOrNotCollapsed = !option.IsCurrentlyHidden(true) && AllParentsEnabledAndVisible(option.Parent);
-                bool enabled = !option.IsCurrentlyHidden(true, false) && AllParentsEnabledAndVisible(option.Parent, false);
-                BaseGameSetting data = GameOptionsMenuPatch.GetSetting(option);
+                bool enabled = !option.IsCurrentlyHidden(true) && AllParentsEnabledAndVisible(option.Parent);
+                BaseGameSetting data = GetSetting(option);
                 string titleName = option.GetName(true).Trim('★', ' ').RemoveHtmlTags();
                 string realName = option.Name;
 
@@ -818,11 +833,11 @@ public static class LobbyViewSettingsPanePatch
                     chmButton.OnMouseOver = new();
                     chmButton.OnMouseOut = new();
                     chmButton.OnClick = new();
-                    chmButton.OnClick.AddListener((Action)(() =>
+                    chmButton.OnClick.AddListener(() =>
                     {
                         toi.CollapsesSection = !toi.CollapsesSection;
                         viewSettings.ReDrawTab(LastTabPressed);
-                    }));
+                    });
                     chmButton.SetButtonEnableState(true);
                     categoryHeaderRoleVariant.gameObject.SetActive(enabled);
 
@@ -874,6 +889,7 @@ public static class LobbyViewSettingsPanePatch
                             viewSettingsInfoPanelRoleVariant.transform.localPosition = new Vector3(xPos, yPos, -2f);
 
                             if (role.ToString().Contains("GuardianAngel")) role = CustomRoles.GA;
+                            if (role.ToString().Contains("Influencer")) role = CustomRoles.Influencer;
 
                             titleName = titleName.RemoveHtmlTags();
 
@@ -888,7 +904,7 @@ public static class LobbyViewSettingsPanePatch
                             }
 
                             if (role.IsExperimental()) titleName += $"<size=2>{Translator.GetString("ExperimentalRoleIndicator")}</size>";
-                            if (role.IsGhostRole()) titleName += StringOptionPatch.GetGhostRoleTeam(role);
+                            if (role.IsGhostRole()) titleName += GetGhostRoleTeam(role);
                             if (role.IsDevFavoriteRole()) titleName += "  <size=2><#00ffff>★</color></size>";
 
                             int chanceAddOnPerGame = Options.CustomAdtRoleSpawnRate.TryGetValue(role, out IntegerOptionItem valueAddOnOpt) ? valueAddOnOpt.GetInt() : 0;
@@ -996,7 +1012,7 @@ public static class LobbyViewSettingsPanePatch
             }
 
             if (RoleEnabledList.Count <= 0) yield break;
-            yield return CoShowRoleSettings().WrapToIl2Cpp();
+            yield return CoShowRoleSettings();
             yield break;
 
             IEnumerator CoShowRoleSettings()
@@ -1090,7 +1106,7 @@ public static class LobbyViewSettingsPanePatch
             bool show = firstOption.Name != "Maximum";
             if (!show) continue;
 
-            BaseGameSetting data = GameOptionsMenuPatch.GetSetting(firstOption);
+            BaseGameSetting data = GetSetting(firstOption);
             if (!data) continue;
 
             DrawSetting(firstOption, data);
@@ -1098,7 +1114,7 @@ public static class LobbyViewSettingsPanePatch
 
             foreach (OptionItem secondOption in firstOption.Children)
             {
-                data = GameOptionsMenuPatch.GetSetting(secondOption);
+                data = GetSetting(secondOption);
                 if (!data) continue;
 
                 DrawSetting(secondOption, data);
@@ -1106,7 +1122,7 @@ public static class LobbyViewSettingsPanePatch
 
                 foreach (OptionItem thirdOption in secondOption.Children)
                 {
-                    data = GameOptionsMenuPatch.GetSetting(thirdOption);
+                    data = GetSetting(thirdOption);
                     if (!data) continue;
 
                     DrawSetting(thirdOption, data);
@@ -1167,13 +1183,80 @@ public static class LobbyViewSettingsPanePatch
         }
     }
 
-    private static bool AllParentsEnabledAndVisible(OptionItem o, bool checkCollapsedSection = true)
+    private static bool AllParentsEnabledAndVisible(OptionItem o)
     {
         while (true)
         {
             if (o == null) return true;
-            if (o.IsCurrentlyHidden(true, checkCollapsedSection) || !o.GetBool()) return false;
+            if (o.IsCurrentlyHidden(true) || !o.GetBool()) return false;
             o = o.Parent;
         }
+    }
+    
+    public static BaseGameSetting GetSetting(OptionItem item)
+    {
+        BaseGameSetting baseGameSetting;
+
+        switch (item)
+        {
+            case BooleanOptionItem:
+                var checkboxGameSetting = ScriptableObject.CreateInstance<CheckboxGameSetting>();
+                checkboxGameSetting.Type = OptionTypes.Checkbox;
+                baseGameSetting = checkboxGameSetting;
+                break;
+            case IntegerOptionItem integerOptionItem:
+                var intGameSetting = ScriptableObject.CreateInstance<IntGameSetting>();
+                intGameSetting.Type = OptionTypes.Int;
+                intGameSetting.Value = integerOptionItem.GetInt();
+                intGameSetting.Increment = integerOptionItem.Rule.Step;
+                intGameSetting.ValidRange = new(integerOptionItem.Rule.MinValue, integerOptionItem.Rule.MaxValue);
+                intGameSetting.ZeroIsInfinity = false;
+                intGameSetting.SuffixType = NumberSuffixes.Multiplier;
+                intGameSetting.FormatString = string.Empty;
+                baseGameSetting = intGameSetting;
+                break;
+            case FloatOptionItem floatOptionItem:
+                var floatGameSetting = ScriptableObject.CreateInstance<FloatGameSetting>();
+                floatGameSetting.Type = OptionTypes.Float;
+                floatGameSetting.Value = floatOptionItem.GetFloat();
+                floatGameSetting.Increment = floatOptionItem.Rule.Step;
+                floatGameSetting.ValidRange = new(floatOptionItem.Rule.MinValue, floatOptionItem.Rule.MaxValue);
+                floatGameSetting.ZeroIsInfinity = false;
+                floatGameSetting.SuffixType = NumberSuffixes.Multiplier;
+                floatGameSetting.FormatString = string.Empty;
+                baseGameSetting = floatGameSetting;
+                break;
+            case StringOptionItem stringOptionItem:
+                var stringGameSetting = ScriptableObject.CreateInstance<StringGameSetting>();
+                stringGameSetting.Type = OptionTypes.String;
+                stringGameSetting.Values = new StringNames[stringOptionItem.Selections.Count];
+                stringGameSetting.Index = stringOptionItem.GetInt();
+                baseGameSetting = stringGameSetting;
+                break;
+            default:
+                return null;
+        }
+
+        baseGameSetting.Title = StringNames.Accept;
+        return baseGameSetting;
+    }
+
+    public static string GetGhostRoleTeam(CustomRoles role)
+    {
+        IGhostRole instance = GhostRolesManager.CreateGhostRoleInstance(role);
+        if (instance == null) return string.Empty;
+        
+        StringBuilder stringBuilder = new("<size=2>");
+
+        foreach (Team team in Main.TeamValues[1..])
+        {
+            if ((instance.Team & team) != 0)
+            {
+                if (stringBuilder.Length > 8) stringBuilder.Append('/');
+                stringBuilder.Append(Utils.ColorString(team.GetColor(), Translator.GetString($"ShortTeamName.{team}").ToUpper()));
+            }
+        }
+        
+        return stringBuilder.Append("</size>").ToString();
     }
 }

@@ -35,8 +35,8 @@ internal class Bargainer : RoleBase
     private static OptionItem AlignmentVisible;
     private static OptionItem AlignmentVisibleDuration;
 
-    private static readonly MoneyGainingAction[] AllMoneyGainingAction = Enum.GetValues<MoneyGainingAction>();
-    private static readonly Item[] AllItem = Enum.GetValues<Item>();
+    private static readonly MoneyGainingAction[] AllMoneyGainingAction = EnumHelper.GetValues<MoneyGainingAction>();
+    private static readonly Item[] AllItem = EnumHelper.GetValues<Item>();
     private static Dictionary<MoneyGainingAction, int> Gains = [];
     private static Dictionary<Item, int> Costs = [];
 
@@ -79,8 +79,7 @@ internal class Bargainer : RoleBase
     {
         get
         {
-            var mapName = Main.CurrentMap.ToString();
-            if (SubmergedCompatibility.IsSubmerged()) mapName = "Submerged";
+            var mapName = SubmergedCompatibility.IsSubmerged() ? "Submerged" : Main.LIMap ? "LI" : Main.CurrentMap.ToString();
             return DisableDevice.DevicePos.Where(x => x.Key.StartsWith(mapName)).Select(x => x.Value);
         }
     }
@@ -159,7 +158,7 @@ internal class Bargainer : RoleBase
                 switch (item)
                 {
                     case Item.BandAid:
-                        ShieldDuration = new StringOptionItem(++id, $"Bargainer.{item}.DurationSwitch", Enum.GetNames<ShieldDurationOptions>(), 0, tab)
+                        ShieldDuration = new StringOptionItem(++id, $"Bargainer.{item}.DurationSwitch", EnumHelper.GetNames<ShieldDurationOptions>(), 0, tab)
                             .SetParent(boolOpt);
 
                         ShieldTime = new IntegerOptionItem(++id, $"Bargainer.{item}.Duration", new(0, 60, 1), 20, tab)
@@ -174,7 +173,7 @@ internal class Bargainer : RoleBase
 
                         break;
                     case Item.LensOfTruth:
-                        AlignmentVisible = new StringOptionItem(++id, $"Bargainer.{item}.DurationSwitch", Enum.GetNames<AlignmentVisibleOptions>(), (int)AlignmentVisibleOptions.UntilNextReveal, tab)
+                        AlignmentVisible = new StringOptionItem(++id, $"Bargainer.{item}.DurationSwitch", EnumHelper.GetNames<AlignmentVisibleOptions>(), (int)AlignmentVisibleOptions.UntilNextReveal, tab)
                             .SetParent(boolOpt);
 
                         AlignmentVisibleDuration = new IntegerOptionItem(++id, $"Bargainer.{item}.Duration", new(1, 30, 1), 10, tab)
@@ -277,9 +276,11 @@ internal class Bargainer : RoleBase
 
     private void CycleItem(PlayerControl pc)
     {
+        if (!InShop) return;
         List<Item> list = OrderedItems.ToList();
         SelectedItem = list[(list.IndexOf(SelectedItem) + 1) % list.Count];
         Utils.SendRPC(CustomRPC.SyncBargainer, pc.PlayerId, 2, (int)SelectedItem);
+        Utils.NotifyRoles(SpecifySeer: pc, SpecifyTarget: pc);
     }
 
     public override void OnPet(PlayerControl pc)
@@ -344,18 +345,19 @@ internal class Bargainer : RoleBase
                 Money -= cost;
                 Update();
 
-                pc.Notify(string.Format(Translator.GetString("Bargainer.Notify.PurchasedItem"), Translator.GetString($"Bargainer.{SelectedItem}")));
-
                 switch (SelectedItem)
                 {
                     case Item.EnergyDrink:
                         pc.ResetKillCooldown();
-                        pc.SyncSettings();
                         if (Main.KillTimers[pc.PlayerId] > ReducedKillCooldown.GetFloat()) pc.SetKillCooldown(ReducedKillCooldown.GetFloat());
-
-                        break;
+                        goto default;
                     case Item.LensOfTruth:
                         Utils.NotifyRoles(SpecifySeer: pc, SpecifyTarget: Utils.GetPlayerById(target));
+                        goto default;
+                    case Item.None:
+                        break;
+                    default:
+                        pc.Notify(string.Format(Translator.GetString("Bargainer.Notify.PurchasedItem"), Translator.GetString($"Bargainer.{SelectedItem}")));
                         break;
                 }
 
@@ -486,14 +488,14 @@ internal class Bargainer : RoleBase
 
         if (seer.IsModdedClient()) result += "<size=150%>";
 
-        result += string.Join(' ', bg.ActiveItems.Select(x =>
+        result += bg.ActiveItems.Join(' ', x =>
         {
             long timeLeft = x.Duration - (Utils.TimeStamp - x.ActivateTimeStamp) + 1;
             string icon = Icons[x.Item];
             if (x.Item == Item.LensOfTruth && x.Target != byte.MaxValue) icon = Utils.ColorString(Main.PlayerColors[x.Target], icon);
 
             return seer.IsModdedClient() && timeLeft < 10 ? $"{icon} ({timeLeft}s)" : icon;
-        }));
+        });
 
         if (seer.IsModdedClient()) result += "</size>";
 

@@ -127,9 +127,8 @@ internal static class CheckMurderPatch
             
             if (killer.Is(CustomRoles.Dizzy))
             {
-                Vector2 pos = killer.Pos();
                 float range = killer.GetKillDistance();
-                PlayerControl[] allInRange = FastVector2.GetPlayersInRange(pos, range, x => x.PlayerId != killer.PlayerId).ToArray();
+                PlayerControl[] allInRange = FastVector2.GetPlayersInRangeOf(killer, range).ToArray();
 
                 if (allInRange.Length > 1)
                 {
@@ -338,7 +337,11 @@ internal static class CheckMurderPatch
                 }
             }
 
-            if (killer.Is(CustomRoles.Mare)) killer.ResetKillCooldown();
+            if (killer.Is(CustomRoles.Mare))
+            {
+                killer.ResetKillCooldown(false);
+                killer.SyncSettings();
+            }
 
             if (!DoubleTrigger.FirstTriggerTimer.ContainsKey(killer.PlayerId) && killer.Is(CustomRoles.Swift) && !target.Is(CustomRoles.Pestilence))
             {
@@ -383,9 +386,9 @@ internal static class CheckMurderPatch
             return false;
         }
 
-        if ((killer.Is(CustomRoles.Jackal) && target.Is(CustomRoles.Sidekick) && !Options.JackalCanKillSidekick.GetBool()) ||
-            (killer.Is(CustomRoles.Sidekick) && target.Is(CustomRoles.Jackal) && !Options.SidekickCanKillJackal.GetBool()) ||
-            (killer.Is(CustomRoles.Sidekick) && target.Is(CustomRoles.Sidekick) && !Options.SidekickCanKillSidekick.GetBool()))
+        if (killer.Is(CustomRoles.Jackal) && target.Is(CustomRoles.Sidekick) && !Options.JackalCanKillSidekick.GetBool() ||
+            killer.Is(CustomRoles.Sidekick) && target.Is(CustomRoles.Jackal) && !Options.SidekickCanKillJackal.GetBool() ||
+            killer.Is(CustomRoles.Sidekick) && target.Is(CustomRoles.Sidekick) && !Options.SidekickCanKillSidekick.GetBool())
         {
             Notify("JackalSidekick");
             return false;
@@ -439,11 +442,11 @@ internal static class CheckMurderPatch
             return false;
         }
 
-        if ((Romantic.PartnerId == target.PlayerId && Romantic.IsPartnerProtected) ||
+        if (Romantic.PartnerId == target.PlayerId && Romantic.IsPartnerProtected ||
             Medic.OnAnyoneCheckMurder(killer, target) ||
             Randomizer.IsShielded(target) ||
             Aid.ShieldedPlayers.ContainsKey(target.PlayerId) ||
-            (Blessed.ShieldActive != null && Blessed.ShieldActive.Contains(target.PlayerId)) ||
+            Blessed.ShieldActive != null && Blessed.ShieldActive.Contains(target.PlayerId) ||
             Benefactor.ShieldedPlayers.Contains(target.PlayerId) ||
             Gaslighter.IsShielded(target) ||
             !Farmer.OnAnyoneCheckMurder(target) ||
@@ -562,7 +565,7 @@ internal static class CheckMurderPatch
                             killer.Kill(player);
                             Crusader.ForCrusade.Remove(target.PlayerId);
                             target.RpcGuardAndKill(killer);
-                            Main.PlayerStates[player.PlayerId].deathReason = PlayerState.DeathReason.PissedOff;
+                            Main.PlayerStates[player.PlayerId].deathReason = PlayerState.DeathReason.Destroyed;
                             return false;
                     }
                 }
@@ -654,7 +657,7 @@ internal static class MurderPlayerPatch
         if (target.AmOwner) RemoveDisableDevicesPatch.UpdateDisableDevices();
 
         if (!target.Data.IsDead || !AmongUsClient.Instance.AmHost) return;
-        if (Butcher.ButcherDeadPlayerList.Contains(target.PlayerId) || (__instance.AmOwner && __instance.Is(CustomRoles.SoulCollector))) return;
+        if (Butcher.ButcherDeadPlayerList.Contains(target.PlayerId) || __instance.AmOwner && __instance.Is(CustomRoles.SoulCollector)) return;
 
         PlayerControl killer = __instance; // Alternative variable
 
@@ -850,10 +853,10 @@ internal static class ShapeshiftPatch
 {
     public static bool ProcessShapeshift(PlayerControl shapeshifter, PlayerControl target)
     {
-        if (MeetingHud.Instance && MeetingHud.Instance.state == MeetingHud.VoteStates.Results) return true;
+        if (MeetingHud.Instance && MeetingHud.Instance.state == MeetingHud.MeetingStates.Results) return true;
         
         bool meetingSS = Options.UseMeetingShapeshift.GetBool() && GameStates.IsMeeting;
-        if ((!Main.ProcessShapeshifts && !meetingSS) || shapeshifter.PlayerId >= 254) return true;
+        if (!Main.ProcessShapeshifts && !meetingSS || shapeshifter.PlayerId >= 254) return true;
 
         if (AntiBlackout.SkipTasks)
         {
@@ -867,7 +870,7 @@ internal static class ShapeshiftPatch
 
         if (AmongUsClient.Instance.AmHost && meetingSS)
         {
-            if (MeetingHud.Instance.state is MeetingHud.VoteStates.Discussion or MeetingHud.VoteStates.Voted or MeetingHud.VoteStates.NotVoted)
+            if (MeetingHud.Instance.state is MeetingHud.MeetingStates.Discussion or MeetingHud.MeetingStates.Voted or MeetingHud.MeetingStates.NotVoted)
                 Main.PlayerStates[shapeshifter.PlayerId].Role.OnMeetingShapeshift(shapeshifter, target);
 
             shapeshifter.RpcRejectShapeshift();
@@ -934,7 +937,7 @@ internal static class ShapeshiftPatch
         if (!shapeshifting && !shapeshifter.Is(CustomRoles.Glitch) && isSSneeded)
             LateTask.New(() => Main.Instance.StartCoroutine(NotifyEveryoneAsync()), 1.2f, "ShapeShiftNotify");
 
-        if (!(shapeshifting && doSSwithoutAnim) && !isSSneeded && !Swapster.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transporter.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId))
+        if (!(shapeshifting && doSSwithoutAnim) && !isSSneeded && !Swapster.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transporter.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transposer.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId))
             LateTask.New(shapeshifter.RpcResetAbilityCooldown, 0.01f, log: false);
 
         if (!isSSneeded)
@@ -951,7 +954,7 @@ internal static class ShapeshiftPatch
         }
 
 
-        bool animated = isSSneeded || (!shouldCancel && !forceCancel) || (!shapeshifting && !shouldAlwaysCancel);
+        bool animated = isSSneeded || !shouldCancel && !forceCancel || !shapeshifting && !shouldAlwaysCancel;
         Statistics.OnShapeshift(shapeshifter, shapeshifting, animated);
         return animated;
     }
@@ -997,7 +1000,7 @@ internal static class ShapeshiftPatch
     {
         // Set CNO name visible for modded clients after shapeshift
         if (__instance.PlayerId >= 254)
-            __instance.transform.FindChild("Names").FindChild("NameText_TMP").gameObject.SetActive(true);
+            __instance.transform.Find("Names").Find("NameText_TMP").gameObject.SetActive(true);
     }
 }
 
@@ -1059,7 +1062,7 @@ internal static class ReportDeadBodyPatch
 
             if (!target && Main.NumEmergencyMeetingsUsed.TryGetValue(__instance.PlayerId, out int used))
             {
-                if (used >= Main.RealOptionsData.GetInt(Int32OptionNames.NumEmergencyMeetings))
+                if (used >= Options.NumEmergencyMeetings.GetInt())
                 {
                     Notify("NoMoreEmergencyMeetingsLeft");
                     return false;
@@ -1112,9 +1115,9 @@ internal static class ReportDeadBodyPatch
 
             if (target)
             {
-                if ((Coroner.UnreportablePlayers != null && Coroner.UnreportablePlayers.Contains(target.PlayerId))
+                if (Coroner.UnreportablePlayers != null && Coroner.UnreportablePlayers.Contains(target.PlayerId)
                     || Vulture.UnreportablePlayers.Contains(target.PlayerId)
-                    || (killer && killer.Is(CustomRoles.Goddess))
+                    || killer && killer.Is(CustomRoles.Goddess)
                     || Main.PlayerStates[target.PlayerId].deathReason == PlayerState.DeathReason.Gambled
                     || killerRole == CustomRoles.Scavenger
                     || Cleaner.CleanerBodies.Contains(target.PlayerId))
@@ -1237,7 +1240,7 @@ internal static class ReportDeadBodyPatch
                 Main.PlayerStates.Values.DoIf(x => !x.IsDead, x =>
                 {
                     x.IsBlackOut = true;
-                    x.Player.MarkDirtySettings();
+                    if (x.Player) x.Player.MarkDirtySettings();
                 });
                 PlayerGameOptionsSender.SendAllImmediately();
             }
@@ -1248,8 +1251,12 @@ internal static class ReportDeadBodyPatch
         {
             Main.PlayerStates.Values.DoIf(x => x.IsBlackOut, x =>
             {
-                x.IsBlackOut = false;
-                x.Player.MarkDirtySettings();
+                try
+                {
+                    x.IsBlackOut = false;
+                    if (x.Player) x.Player.MarkDirtySettings();
+                }
+                catch (Exception e) { ThrowException(e); }
             });
         }, 15f, "RemoveBlackout");
         
@@ -1583,7 +1590,7 @@ internal static class FixedUpdatePatch
 
             byte id = __instance.PlayerId;
 
-            if (AmongUsClient.Instance.AmHost && GameStates.IsInTask && ReportDeadBodyPatch.CanReport[id] && !id.IsPlayerRoleBlocked() && ReportDeadBodyPatch.WaitReport[id].Count > 0)
+            if (AmongUsClient.Instance.AmHost && GameStates.IsInTask && ReportDeadBodyPatch.CanReport[id] && !id.IsPlayerRoleBlocked() && __instance.IsAlive() && ReportDeadBodyPatch.WaitReport[id].Count > 0)
             {
                 NetworkedPlayerInfo info = ReportDeadBodyPatch.WaitReport[id][0];
                 ReportDeadBodyPatch.WaitReport[id].Clear();
@@ -1608,7 +1615,7 @@ internal static class FixedUpdatePatch
                             break;
                     }
                 }
-                else if (!Main.HasJustStarted && GameStates.IsInTask && !ExileController.Instance && GhostRolesManager.ShouldHaveGhostRole(__instance))
+                else if (!Main.HasJustStarted && GameStates.IsInTask && !ExileController.Instance && !ReportDeadBodyPatch.MeetingStarted && GhostRolesManager.ShouldHaveGhostRole(__instance))
                     GhostRolesManager.AssignGhostRole(__instance);
             }
 
@@ -1660,7 +1667,7 @@ internal static class FixedUpdatePatch
 
         if (self)
         {
-            if (NumSnapToCallsThisRound > 80)
+            if (NumSnapToCallsThisRound > 80 && !lowLoad)
                 NumSnapToCallsThisRound = 80;
             
             Zoom.OnFixedUpdate();
@@ -1694,12 +1701,12 @@ internal static class FixedUpdatePatch
         {
             AFKDetector.OnFixedUpdate(player);
 
-            if (isLobby && ((ModUpdater.HasUpdate && ModUpdater.ForceUpdate) || ModUpdater.IsBroken || !Main.AllowPublicRoom) && AmongUsClient.Instance.IsGamePublic)
+            if (isLobby && (ModUpdater.HasUpdate && ModUpdater.ForceUpdate || ModUpdater.IsBroken || !Main.AllowPublicRoom) && AmongUsClient.Instance.IsGamePublic)
                 AmongUsClient.Instance.ChangeGamePublic(false);
 
             // Kick low-level people
-            if (!lowLoad && isLobby && GameSettingMenuPatch.LastPresetChange + 5 < TimeStamp && !player.AmOwner && Options.KickLowLevelPlayer.GetInt() != 0 && (
-                (player.Data.PlayerLevel != 0 && player.Data.PlayerLevel < Options.KickLowLevelPlayer.GetInt()) ||
+            if (!lowLoad && isLobby && !player.AmOwner && Options.KickLowLevelPlayer.GetInt() != 0 && (
+                player.Data.PlayerLevel != 0 && player.Data.PlayerLevel < Options.KickLowLevelPlayer.GetInt() ||
                 player.Data.FriendCode == string.Empty
             ))
             {
@@ -1727,9 +1734,9 @@ internal static class FixedUpdatePatch
 
             if (!isLobby)
             {
-                if (player.Is(CustomRoles.Spurt) && !Mathf.Approximately(Main.AllPlayerSpeed[playerId], Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod)) && !inTask && !GameStates.IsMeeting) // fix ludicrous bug
+                if (player.Is(CustomRoles.Spurt) && !Mathf.Approximately(Main.AllPlayerSpeed[playerId], Options.PlayerSpeed.GetFloat()) && !inTask && !GameStates.IsMeeting) // fix ludicrous bug
                 {
-                    Main.AllPlayerSpeed[playerId] = Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod);
+                    Main.AllPlayerSpeed[playerId] = Options.PlayerSpeed.GetFloat();
                     player.MarkDirtySettings();
                 }
 
@@ -1771,7 +1778,12 @@ internal static class FixedUpdatePatch
                 }
 
                 bool checkPos = inTask && !ExileController.Instance && !AntiBlackout.SkipTasks && alive && !Pelican.IsEaten(playerId) && Main.IntroDestroyed;
-                if (checkPos) Asthmatic.OnCheckPlayerPosition(player);
+
+                if (checkPos)
+                {
+                    Asthmatic.OnCheckPlayerPosition(player);
+                    Transfer.OnCheckPlayerPosition(player);
+                }
 
                 foreach (PlayerState state in Main.PlayerStates.Values)
                 {
@@ -1807,7 +1819,7 @@ internal static class FixedUpdatePatch
                     {
                         SendOption sendOption = SendOption.None;
                         
-                        if (timer.StartTimeStamp + timer.TotalCooldown < now || (!alive && !player.HasGhostRole()))
+                        if (timer.StartTimeStamp + timer.TotalCooldown < now || !alive && !player.HasGhostRole())
                         {
                             player.RemoveAbilityCD();
                             sendOption = SendOption.Reliable;
@@ -1852,7 +1864,7 @@ internal static class FixedUpdatePatch
 
         if (GameStates.IsEnded || !Main.IntroDestroyed || GameStates.IsMeeting || ExileController.Instance || AntiBlackout.SkipTasks) return;
 
-        bool shouldUpdateRegardlessOfLowLoad = self && GameStates.InGame && PlayerControl.LocalPlayer.IsAlive() && ((PlayerControl.AllPlayerControls.Count > 30 && PerSecondUpdateScheduler.ShouldRunUpdate() && Options.CurrentGameMode is CustomGameMode.StopAndGo or CustomGameMode.HotPotato or CustomGameMode.Speedrun or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.Mingle) || DirtyName.Remove(lpId));
+        bool shouldUpdateRegardlessOfLowLoad = self && GameStates.InGame && PlayerControl.LocalPlayer.IsAlive() && (PlayerControl.AllPlayerControls.Count > 30 && PerSecondUpdateScheduler.ShouldRunUpdate() && Options.CurrentGameMode is CustomGameMode.StopAndGo or CustomGameMode.HotPotato or CustomGameMode.Speedrun or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.Mingle || DirtyName.Remove(lpId));
 
         if (lowLoad && !shouldUpdateRegardlessOfLowLoad) return;
 
@@ -1875,7 +1887,7 @@ internal static class FixedUpdatePatch
         {
             if (!AmongUsClient.Instance.AmHost && Options.CurrentGameMode != CustomGameMode.Standard) return;
 
-            bool shouldSeeTargetAddons = self || (PlayerControl.LocalPlayer.Is(Team.Impostor) && player.Is(Team.Impostor));
+            bool shouldSeeTargetAddons = self || PlayerControl.LocalPlayer.Is(Team.Impostor) && player.Is(Team.Impostor);
 
             string roleText;
             bool hideRoleText = false;
@@ -1975,7 +1987,7 @@ internal static class FixedUpdatePatch
 
             AdditionalSuffixes.Add(AFKDetector.GetSuffix(seer, target));
             
-            if (!GameStates.IsMeeting && Options.CurrentGameMode == CustomGameMode.Standard && Main.Invisible.Contains(target.PlayerId) && ((self && seer.IsAlive() && target.GetCustomRole() is not (CustomRoles.Swooper or CustomRoles.Wraith or CustomRoles.Chameleon)) || (seer.IsImpostor() && target.IsImpostor())))
+            if (!GameStates.IsMeeting && Options.CurrentGameMode == CustomGameMode.Standard && Main.Invisible.Contains(target.PlayerId) && (self && seer.IsAlive() && target.GetCustomRole() is not (CustomRoles.Swooper or CustomRoles.Wraith or CustomRoles.Chameleon) || seer.IsImpostor() && target.IsImpostor()))
                 AdditionalSuffixes.Add(ColorString(Palette.White_75Alpha, "\n" + GetString("Invisible")));
 
             switch (target.GetCustomRole())
@@ -2208,7 +2220,8 @@ internal static class FixedUpdatePatch
             
             string suffix = Suffix.ToString().Trim();
             string newLineBeforeSuffix = !(Options.CurrentGameMode == CustomGameMode.BedWars && !self && GameStates.InGame) ? "\n" : " - ";
-            string deathReason = !seer.IsAlive() && seer.KnowDeathReason(target) ? $"{newLineBeforeSuffix}<size=1.5>『{CustomRoles.Doctor.ColoredTextByRole(GetVitalText(target.PlayerId))}』</size>" : string.Empty;
+            bool noRoleText = GameStates.IsLobby || ChatDuringGame() || Options.CurrentGameMode is CustomGameMode.CaptureTheFlag or CustomGameMode.NaturalDisasters or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.TheMindGame or CustomGameMode.BedWars or CustomGameMode.Deathrace or CustomGameMode.Mingle or CustomGameMode.Snowdown or CustomGameMode.DoomTag;
+            string deathReason = !seer.IsAlive() && seer.KnowDeathReason(target) && !noRoleText ? $"{newLineBeforeSuffix}<size=1.5>『{CustomRoles.Doctor.ColoredTextByRole(GetVitalText(target.PlayerId))}』</size>" : string.Empty;
             
             target.cosmetics.nameText.text = $"{roleText}{realName}{deathReason}{Mark}{newLineBeforeSuffix}{suffix}";
 
@@ -2234,7 +2247,7 @@ internal static class FixedUpdatePatch
     public static void LoversSuicide(byte deathId = 0x7f, bool exile = false, bool force = false, bool guess = false)
     {
         if (Main.LoversPlayers.Count == 0 || Options.CurrentGameMode != CustomGameMode.Standard) return;
-        if (Lovers.LoverDieConsequence.GetValue() == 0 || Main.IsLoversDead || (Main.LoversPlayers.FindAll(x => x.IsAlive()).Count != 1 && !force)) return;
+        if (Lovers.LoverDieConsequence.GetValue() == 0 || Main.IsLoversDead || Main.LoversPlayers.FindAll(x => x.IsAlive()).Count != 1 && !force) return;
 
         PlayerControl partnerPlayer = Main.LoversPlayers.FirstOrDefault(player => player.PlayerId != deathId && player.IsAlive());
         if (!partnerPlayer) return;
@@ -2426,18 +2439,26 @@ internal static class GameDataCompleteTaskPatch
     {
         try
         {
-            if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.VoteStates.Animating) return;
+            if (MeetingHud.Instance && MeetingHud.Instance.state != MeetingHud.MeetingStates.Animating) return;
 
             if (Options.CurrentGameMode == CustomGameMode.HideAndSeek && CustomHnS.PlayerRoles[pc.PlayerId].Interface.Team == Team.Crewmate && pc.IsAlive())
             {
+#if IL2CPP
                 var task = pc.myTasks.Find((Il2CppSystem.Predicate<PlayerTask>)(x => taskId == x.Id));
+#else
+                var task = pc.myTasks.Find(x => taskId == x.Id);
+#endif
                 Hider.OnSpecificTaskComplete(pc, task);
             }
         
 
             if (pc.IsAlive())
             {
+#if IL2CPP
                 var task = pc.myTasks.Find((Il2CppSystem.Predicate<PlayerTask>)(x => taskId == x.Id));
+#else
+                var task = pc.myTasks.Find(x => taskId == x.Id);
+#endif
                 Benefactor.OnTaskComplete(pc, task);
             }
 
@@ -2526,7 +2547,7 @@ static class PlayerControlRevivePatch
                 var sender = CustomRpcSender.Create($"LIReviveSync:{__instance.GetRealName()}", SendOption.Reliable);
                 var hasValue = sender.SyncGeneralOptions(__instance);
                 sender.SendMessage(dispose: !hasValue);
-                __instance.TP(FastVector2.TryGetClosest(__instance.Pos(), Main.EnumerateAlivePlayerControls().Without(__instance).Select(x => x.Pos()).Concat(ShipStatus.Instance.AllVents.Select(x => new Vector2(x.transform.position.x, x.transform.position.y + 0.3636f))), out Vector2 closest) ? closest : Vector2.zero);
+                __instance.TP(FastVector2.TryGetClosest(__instance.Pos(), Main.CachedAlivePlayerControls().Without(__instance).Select(x => x.Pos()).Concat(ShipStatus.Instance.AllVents.Select(x => new Vector2(x.transform.position.x, x.transform.position.y + 0.3636f))), out Vector2 closest) ? closest : Vector2.zero);
             }
         }, 0.2f);
     }
@@ -2549,17 +2570,21 @@ public static class PlayerControlCheckUseZiplinePatch
     {
         Logger.Info($"{__instance.GetNameWithRole()}, target: {target.GetNameWithRole()}, {(fromTop ? $"from Top, travel time: {ziplineBehaviour.downTravelTime}s" : $"from Bottom, travel time: {ziplineBehaviour.upTravelTime}s")}", "Zipline Use");
 
-        if (Options.CurrentGameMode == CustomGameMode.Deathrace) return true;
+        CustomGameMode currentGameMode = Options.CurrentGameMode;
+        if (currentGameMode == CustomGameMode.Deathrace) return true;
         
         if (AmongUsClient.Instance.AmHost)
         {
             if (Options.DisableZiplineFromTop.GetBool() && fromTop) return false;
             if (Options.DisableZiplineFromUnder.GetBool() && !fromTop) return false;
 
-            if (__instance.Is(CustomRoleTypes.Coven) && Options.DisableZiplineForCoven.GetBool()) return false;
-            if (__instance.IsImpostor() && Options.DisableZiplineForImps.GetBool()) return false;
-            if (__instance.GetCustomRole().IsNeutral() && Options.DisableZiplineForNeutrals.GetBool()) return false;
-            if (__instance.IsCrewmate() && Options.DisableZiplineForCrew.GetBool()) return false;
+            if (currentGameMode == CustomGameMode.Standard)
+            {
+                if (__instance.Is(CustomRoleTypes.Coven) && Options.DisableZiplineForCoven.GetBool()) return false;
+                if (__instance.IsImpostor() && Options.DisableZiplineForImps.GetBool()) return false;
+                if (__instance.GetCustomRole().IsNeutral() && Options.DisableZiplineForNeutrals.GetBool()) return false;
+                if (__instance.IsCrewmate() && Options.DisableZiplineForCrew.GetBool()) return false;
+            }
         }
 
         return true;
@@ -2624,6 +2649,8 @@ internal static class PlayerControlLocalSetRolePatch
                 RoleTypes.Tracker => CustomRoles.TrackerEHR,
                 RoleTypes.Detective => CustomRoles.DetectiveEHR,
                 RoleTypes.Viper => CustomRoles.ViperEHR,
+                RoleTypes.Judge => CustomRoles.JudgeEHR,
+                RoleTypes.SpiritGuide => CustomRoles.SpiritGuideEHR,
                 _ => CustomRoles.NotAssigned
             };
 
